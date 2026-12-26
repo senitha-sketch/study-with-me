@@ -99,6 +99,7 @@ import { getDatabase, ref, set, remove, push, onValue, onChildAdded, onDisconnec
 const firebaseConfig = {
   apiKey: "AIzaSyAAnP1w0_mFbXFECE0swCARsmgQNw7qDvQ",
   authDomain: "https://firebaseapp.com",
+  databaseURL: "https://firebaseio.com",
   projectId: "study-with-me-c2747",
   storageBucket: "study-with-me-c2747.firebasestorage.app",
   messagingSenderId: "1016682321254",
@@ -106,11 +107,12 @@ const firebaseConfig = {
   measurementId: "G-Z7RSHGP4VS"
 };
 
+
 /* ============================================================ */
 
 // The password is NOT stored in this file. Create this user in Firebase Authentication
 // with your admin password; Firebase checks it on its servers.
-const ADMIN_EMAIL = "admin@studyassistant.example.com";
+const ADMIN_EMAIL = "admin@example.com";
 const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
