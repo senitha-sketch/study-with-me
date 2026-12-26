@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin Portal · AI Study Assistant</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#0b1020;--card:#141b30;--line:#26304d;--text:#e8ecf8;--mute:#8f9ab8;--accent:#2f6fd0;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .hidden{display:none!important}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .stack{display:flex;flex-direction:column;gap:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 12px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.ghost.on{background:var(--accent);border-color:var(--accent)}
+  button:disabled{opacity:.5}
+  input,select{background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px;font:inherit}
+  .auth{max-width:380px;margin:8vh auto}
+  .auth input{width:100%;margin-bottom:12px}
+  .msg{color:#fca5a5;min-height:22px;font-size:14px}
+  .mute{color:var(--mute);font-size:13px}
+  .live{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+  .tile{border:2px solid var(--line);border-radius:12px;padding:10px}
+  .tile.red{border-color:var(--red)}
+  .tile video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:8px;display:block;margin-bottom:8px}
+  .badge{display:inline-block;padding:4px 11px;border-radius:99px;font-weight:700;font-size:13px;background:#334155;color:#fff}
+  .badge.green{background:var(--green);color:#04210f}
+  .badge.red{background:var(--red)}
+  .chartbox{position:relative;height:280px;margin-bottom:18px}
+  .scroll{overflow:auto;max-height:520px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Admin Portal</h1>
+  <button class="ghost hidden" id="logoutBtn">Lock portal</button>
+</header>
+<main>
+  <section class="card auth" id="loginView">
+    <form id="loginForm">
+      <input type="password" id="pass" placeholder="Admin password" autocomplete="current-password" required>
+      <div class="msg" id="loginMsg"></div>
+      <button type="submit" id="unlockBtn">Unlock</button>
+    </form>
+  </section>
+
+  <section id="panel" class="stack hidden">
+    <div class="card">
+      <h2>Live monitoring <span class="mute" id="liveCount"></span></h2>
+      <div class="live" id="liveGrid"></div>
+      <p class="mute" id="noLive">No students are studying right now.</p>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>All students: study hours</h2>
+        <select id="rangeSel" aria-label="Summary range">
+          <option value="day">Today</option><option value="month" selected>This month</option><option value="year">This year</option><option value="all">All time</option>
+        </select>
+      </div>
+      <div class="chartbox" id="summaryBox"><canvas id="summaryChart" aria-label="Study hours by student"></canvas></div>
+      <details><summary>Show as table</summary><div class="scroll" id="summaryTable"></div></details>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="row"><h2 style="margin:0">Student analytics</h2><select id="studentSel" aria-label="Student"></select></div>
+        <div class="row" id="tabs">
+          <button class="ghost on" data-view="daily">Daily</button>
+          <button class="ghost" data-view="monthly">Monthly</button>
+          <button class="ghost" data-view="yearly">Yearly</button>
+          <button class="ghost" id="lineBtn">Line view</button>
+        </div>
+      </div>
+      <p class="mute" id="rangeNote"></p>
+      <div class="chartbox"><canvas id="compareChart" aria-label="Study time versus distraction time"></canvas></div>
+      <div class="chartbox"><canvas id="breakChart" aria-label="Distraction time by type"></canvas></div>
+      <details><summary>Show as table</summary><div class="scroll" id="dataTable"></div></details>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import { getAuth, setPersistence, browserSessionPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import { getDatabase, ref, set, remove, push, onValue, onChildAdded, onDisconnect } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
+
+/* ============================================================
+   PASTE YOUR FIREBASE CONFIG HERE  (same block as index.html)
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_PROJECT.firebaseapp.com",
+  databaseURL: "PASTE_DATABASE_URL",
+  projectId: "PASTE_PROJECT_ID",
+  appId: "PASTE_APP_ID"
+};
+/* ============================================================ */
+
+// The password is NOT stored in this file. Create this user in Firebase Authentication
+// with your admin password; Firebase checks it on its servers.
+const ADMIN_EMAIL = "admin@studyassistant.example.com";
+const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const dur = sec => { const s = Math.round(sec), h = Math.floor(s/3600), m = Math.floor(s/60)%60; return h ? `${h}h ${m}m` : m ? `${m}m ${s%60}s` : `${s}s`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+if (firebaseConfig.apiKey.startsWith("PASTE")) {
+  $("loginMsg").textContent = "Setup needed: paste your firebaseConfig into admin.html.";
+  $("unlockBtn").disabled = true;
+  throw new Error("Firebase is not configured");
+}
+// A separate app name keeps the admin login apart from a student login in the same browser.
+const app = initializeApp(firebaseConfig, "admin");
+const auth = getAuth(app), db = getDatabase(app);
+await setPersistence(auth, browserSessionPersistence);
+
+let users = {}, stats = {}, liveData = {}, unsubs = [], clockOffset = 0, timer = null;
+const tiles = new Map();
+
+$("loginForm").onsubmit = async e => {
+  e.preventDefault(); $("loginMsg").textContent = "";
+  try { await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $("pass").value); $("loginForm").reset(); }
+  catch (err) {
+    $("loginMsg").textContent = err.code === "auth/invalid-credential" ? "Wrong admin password."
+      : err.code === "auth/too-many-requests" ? "Too many attempts. Wait a few minutes." : err.message;
+  }
+};
+$("logoutBtn").onclick = () => { closeAll(); signOut(auth); };
+
+onAuthStateChanged(auth, user => {
+  unsubs.forEach(u => u()); unsubs = []; clearInterval(timer); closeAll();
+  users = {}; stats = {}; liveData = {};
+  $("loginView").classList.toggle("hidden", !!user);
+  $("panel").classList.toggle("hidden", !user);
+  $("logoutBtn").classList.toggle("hidden", !user);
+  if (!user) return;
+  const fail = () => {
+    $("loginMsg").textContent = `Access denied by the database rules. Put this UID in place of ADMIN_UID: ${user.uid}`;
+    $("loginView").classList.remove("hidden"); $("panel").classList.add("hidden");
+  };
+  unsubs.push(onValue(ref(db, ".info/serverTimeOffset"), s => clockOffset = s.val() || 0));
+  unsubs.push(onValue(ref(db, "users"), s => { users = s.val() || {}; renderStudents(); renderSummary(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, "stats"), s => { stats = s.val() || {}; renderSummary(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, "live"), s => { liveData = s.val() || {}; renderLive(); }, fail));
+  timer = setInterval(renderLive, 5000);   // drops stale students and retries failed video
+});
+
+/* ---------- live grid ---------- */
+function renderLive(){
+  const active = Object.entries(liveData).filter(([, v]) => v.sessionId && Date.now() + clockOffset - v.updatedAt < 20000);
+  const ids = new Set(active.map(([id]) => id));
+  for (const id of [...tiles.keys()]) if (!ids.has(id)) closeTile(id);
+  for (const [id, v] of active) {
+    let t = tiles.get(id);
+    if (!t) {
+      const el = document.createElement("div");
+      el.innerHTML = '<video autoplay muted playsinline controls></video><b></b> <span class="badge"></span><div class="mute"></div>';
+      $("liveGrid").appendChild(el);
+      t = { el, video: el.querySelector("video"), pc: null, unsubs: [] };
+      tiles.set(id, t);
+    }
+    const red = v.alarm || v.state === "sleeping" || v.state === "phone" || v.state === "distracted";
+    t.el.className = "tile" + (red ? " red" : "");
+    t.el.querySelector("b").textContent = v.name || users[id]?.name || "Student";
+    const badge = t.el.querySelector(".badge");
+    badge.textContent = (v.alarm ? "Alarm: " : "") + (LABEL[v.state] || v.state);
+    badge.className = "badge " + (red ? "red" : v.state === "focused" ? "green" : "");
+    const state = t.pc?.connectionState;
+    const stuck = t.pc && state !== "connected" && Date.now() - t.started > 15000;
+    if (t.sessionId !== v.sessionId || state === "failed" || stuck) connect(id, t, v.sessionId);
+    t.el.querySelector(".mute").textContent = state === "connected" ? "Live video"
+      : t.attempts > 1 ? "Video not connecting (this network may need a TURN server). Status is still live." : "Connecting video…";
+  }
+  $("noLive").classList.toggle("hidden", active.length > 0);
+  $("liveCount").textContent = active.length ? `(${active.length} active)` : "";
+}
+function disconnect(t){
+  t.unsubs.forEach(u => u()); t.unsubs = [];
+  t.pc?.close(); t.pc = null; t.video.srcObject = null;
+  if (t.path) remove(ref(db, t.path)).catch(() => {});
+  t.path = null;
+}
+function connect(uid, t, sessionId){
+  t.attempts = t.sessionId === sessionId ? (t.attempts || 0) + 1 : 1;
+  disconnect(t);
+  t.sessionId = sessionId; t.started = Date.now();
+  const viewerId = push(ref(db, `signals/${uid}`)).key;
+  const path = t.path = `signals/${uid}/${viewerId}`;
+  const pc = t.pc = new RTCPeerConnection(RTC_CONFIG), queued = [];
+  pc.ontrack = e => { t.video.srcObject = e.streams[0]; t.video.play().catch(() => {}); };
+  pc.onicecandidate = e => { if (e.candidate && t.pc === pc) push(ref(db, `${path}/adminIce`), e.candidate.toJSON()); };
+  pc.onconnectionstatechange = () => { if (t.pc === pc && pc.connectionState === "connected") renderLive(); };
+  t.unsubs.push(onValue(ref(db, `${path}/offer`), async s => {
+    if (!s.val() || pc.signalingState !== "stable" || pc.remoteDescription) return;
+    await pc.setRemoteDescription(s.val());
+    queued.splice(0).forEach(c => pc.addIceCandidate(c).catch(() => {}));
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (t.pc === pc) await set(ref(db, `${path}/answer`), { type: pc.localDescription.type, sdp: pc.localDescription.sdp });
+  }));
+  t.unsubs.push(onChildAdded(ref(db, `${path}/studentIce`), s => {
+    if (pc.remoteDescription) pc.addIceCandidate(s.val()).catch(() => {}); else queued.push(s.val());
+  }));
+  onDisconnect(ref(db, path)).remove();
+  set(ref(db, `${path}/sessionId`), sessionId);
+}
+function closeTile(id){ const t = tiles.get(id); if (!t) return; disconnect(t); t.el.remove(); tiles.delete(id); }
+function closeAll(){ [...tiles.keys()].forEach(closeTile); }
+addEventListener("pagehide", closeAll);
+
+/* ---------- students and summary ---------- */
+function renderStudents(){
+  const sel = $("studentSel"), keep = sel.value;
+  const list = Object.entries(users).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
+  sel.innerHTML = list.map(([id, u]) => `<option value="${esc(id)}">${esc(u.name || "Unnamed")}</option>`).join("") || '<option value="">No students yet</option>';
+  if (users[keep]) sel.value = keep;
+}
+let summaryChart = null;
+function renderSummary(){
+  const range = $("rangeSel").value, today = dayKey();
+  const prefix = { day: today, month: today.slice(0,7), year: today.slice(0,4), all: "" }[range];
+  const rows = Object.entries(users).map(([id, u]) => {
+    let study = 0, distraction = 0;
+    for (const [day, v] of Object.entries(stats[id] || {})) if (day.startsWith(prefix)) { study += v.study || 0; distraction += (v.sleep || 0) + (v.phone || 0) + (v.away || 0); }
+    return { name: u.name || "Unnamed", study, distraction };
+  }).sort((a, b) => b.study - a.study);
+  $("summaryTable").innerHTML = `<table><tr><th>Student</th><th>Study</th><th>Distraction</th></tr>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${dur(r.study)}</td><td>${dur(r.distraction)}</td></tr>`).join("")}</table>`;
+  if (!window.Chart) return;
+  $("summaryBox").style.height = Math.max(180, rows.length * 34 + 70) + "px";
+  const data = { labels: rows.map(r => r.name), datasets: [{ label: "Study hours", data: rows.map(r => +(r.study/3600).toFixed(3)), backgroundColor: "#338ced", borderRadius: 4, maxBarThickness: 22 }] };
+  if (summaryChart) { summaryChart.data = data; summaryChart.update(); return; }
+  summaryChart = new Chart($("summaryChart"), { type:"bar", data, options:{
+    indexAxis:"y", responsive:true, maintainAspectRatio:false, animation:false,
+    scales:{
+      x:{ beginAtZero:true, ticks:{ color:"#8f9ab8" }, grid:{ color:"#26304d" }, title:{ display:true, text:"Study hours", color:"#8f9ab8" } },
+      y:{ ticks:{ color:"#e8ecf8" }, grid:{ display:false } }
+    },
+    plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => "Study: " + dur(c.parsed.x * 3600) } } }
+  }});
+}
+$("rangeSel").onchange = renderSummary;
+
+/* ---------- per-student analytics ---------- */
+let view = "daily", lineMode = false, compareChart = null, breakChart = null;
+const NOTE = { daily:"Last 14 days, in minutes", monthly:"Last 12 months, in hours", yearly:"Last 5 years, in hours" };
+function buckets(days){
+  const now = new Date(), list = [];
+  const count = { daily:14, monthly:12, yearly:5 }[view];
+  for (let i = count - 1; i >= 0; i--) {
+    let d, key, label;
+    if (view === "daily") { d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); key = dayKey(d); label = d.toLocaleDateString(undefined, { month:"short", day:"numeric" }); }
+    else if (view === "monthly") { d = new Date(now.getFullYear(), now.getMonth() - i, 1); key = dayKey(d).slice(0,7); label = d.toLocaleDateString(undefined, { month:"short", year:"2-digit" }); }
+    else { key = label = String(now.getFullYear() - i); }
+    const sum = { label, study:0, sleep:0, phone:0, away:0, alerts:0 };
+    for (const [day, v] of Object.entries(days)) if (day.startsWith(key)) for (const f of ["study","sleep","phone","away","alerts"]) sum[f] += v[f] || 0;
+    sum.distraction = sum.sleep + sum.phone + sum.away;
+    list.push(sum);
+  }
+  return list;
+}
+function chartOptions(unit, stacked){
+  return {
+    responsive:true, maintainAspectRatio:false, animation:false, interaction:{ mode:"index", intersect:false },
+    scales:{
+      x:{ stacked, ticks:{ color:"#8f9ab8" }, grid:{ display:false } },
+      y:{ stacked, beginAtZero:true, ticks:{ color:"#8f9ab8" }, grid:{ color:"#26304d" }, title:{ display:true, text:unit, color:"#8f9ab8" } }
+    },
+    plugins:{
+      legend:{ labels:{ color:"#e8ecf8" } },
+      tooltip:{ callbacks:{ label: c => `${c.dataset.label}: ${dur(c.parsed.y * (unit === "Minutes" ? 60 : 3600))}` } }
+    }
+  };
+}
+function renderAnalytics(){
+  if (!window.Chart) return $("rangeNote").textContent = "Charts could not load. Check your connection and refresh.";
+  const data = buckets(stats[$("studentSel").value] || {}), unit = view === "daily" ? "Minutes" : "Hours", div = view === "daily" ? 60 : 3600;
+  const labels = data.map(d => d.label);
+  const series = (label, f, color) => ({ label, data: data.map(d => +(d[f]/div).toFixed(3)), backgroundColor: color, borderColor: color, borderWidth: lineMode ? 2 : 0, borderRadius: 4, pointRadius: 4 });
+  const compare = [series("Study time","study","#338ced"), series("Distraction time","distraction","#e76624")];
+  const parts = [series("Sleeping","sleep","#00a888"), series("Phone","phone","#d28e05"), series("Away","away","#e24d8b")].map(s => ({ ...s, borderColor:"#141b30", borderWidth:{ top:2 } }));
+  $("rangeNote").textContent = NOTE[view] + ". The lower chart splits distraction time by type.";
+  const type = lineMode ? "line" : "bar";
+  if (compareChart && compareChart.config.type !== type) { compareChart.destroy(); compareChart = null; }
+  const draw = (chart, id, t, datasets, stacked) => {
+    if (!chart) return new Chart($(id), { type:t, data:{ labels, datasets }, options:chartOptions(unit, stacked) });
+    chart.data = { labels, datasets }; chart.options = chartOptions(unit, stacked); chart.update(); return chart;
+  };
+  compareChart = draw(compareChart, "compareChart", type, compare, false);
+  breakChart = draw(breakChart, "breakChart", "bar", parts, true);
+  $("dataTable").innerHTML = `<table><tr><th>Period</th><th>Study</th><th>Distraction</th><th>Sleeping</th><th>Phone</th><th>Away</th><th>Alerts</th></tr>${
+    data.slice().reverse().map(d => `<tr><td>${d.label}</td>${["study","distraction","sleep","phone","away"].map(f => `<td>${dur(d[f])}</td>`).join("")}<td>${Math.round(d.alerts)}</td></tr>`).join("")}</table>`;
+}
+$("studentSel").onchange = renderAnalytics;
+$("tabs").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "lineBtn") { lineMode = !lineMode; b.classList.toggle("on", lineMode); }
+  else { view = b.dataset.view; $("tabs").querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b)); }
+  renderAnalytics();
+};
+</script>
+</body>
+</html>
