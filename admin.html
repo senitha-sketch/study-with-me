@@ -111,7 +111,34 @@ const firebaseConfig = {
 // The password is NOT stored in this file. Create this user in Firebase Authentication
 // with your admin password; Firebase checks it on its servers.
 const ADMIN_EMAIL = "admin@example.com";
-const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+const RTC_CONFIG = {
+  iceServers: [
+    {
+      urls: "stun:stun.relay.metered.ca:80",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:443",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+  ]
+};
+
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
 const $ = id => document.getElementById(id);
