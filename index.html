@@ -34,8 +34,6 @@
   .badge.green{background:var(--green);color:#04210f}
   .badge.amber{background:var(--amber);color:#2b1a00}
   .badge.red{background:var(--red)}
-  .video .badge{position:absolute;top:12px;left:12px;z-index:2}
-  .video .livepill{position:absolute;top:12px;right:12px;left:auto;z-index:2;background:#b91c1c}
   .toggle{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
   .switch{appearance:none;width:42px;height:24px;border-radius:99px;background:#3a4566;position:relative;cursor:pointer;flex:none}
   .switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.15s}
@@ -52,9 +50,48 @@
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
   #alarmBar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;padding:14px 20px;display:flex;justify-content:center;gap:16px;align-items:center;flex-wrap:wrap;font-weight:700}
   #alarmBar button{background:#fff;color:#900}
+
+  /* snowfall sits behind all content */
+  #snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+  .card{background:rgba(20,27,48,.88)}
+
+  /* clock stage */
+  .stage{position:relative;border-radius:18px;padding:14px;background:#05070d;border:2px solid var(--line);overflow:hidden}
+  .pills{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .livepill{background:#b91c1c}
+  .clock{container-type:inline-size;display:grid;grid-template-columns:1fr 1fr;gap:3%;position:relative;z-index:1}
+  .flip{position:relative;aspect-ratio:5/6;border-radius:5cqw;background:#111319;perspective:900px;user-select:none}
+  .half,.flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:#14161d}
+  .half.top,.flap.top{top:0;border-radius:5cqw 5cqw 0 0;transform-origin:bottom}
+  .half.bottom,.flap.bottom{bottom:0;border-radius:0 0 5cqw 5cqw;transform-origin:top}
+  .half span,.flap span{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;font:700 26cqw/1 system-ui,Arial,sans-serif;font-variant-numeric:tabular-nums;color:#dcdde1}
+  .top span{top:0}
+  .bottom span{bottom:0}
+  .flap{display:none;backface-visibility:hidden}
+  .flip.go .flap{display:block}
+  .flip.go .flap.top{animation:flipTop .25s ease-in forwards}
+  .flip.go .flap.bottom{transform:rotateX(90deg);animation:flipBottom .25s .25s ease-out forwards}
+  @keyframes flipTop{to{transform:rotateX(-90deg)}}
+  @keyframes flipBottom{to{transform:rotateX(0)}}
+  .flip::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#000;z-index:3}
+  .corner{position:absolute;z-index:4;font-size:clamp(11px,3.2cqw,20px);color:#9ca0ab}
+  .tl{top:7%;left:9%}.tr{top:7%;right:9%}.bl{bottom:7%;left:9%}.br{bottom:7%;right:9%;font-variant-numeric:tabular-nums;color:#dcdde1}
+
+  /* distraction alert */
+  .stage.alert{border-color:var(--red);animation:glow 1.2s ease-in-out infinite}
+  .stage.alert .flip{box-shadow:0 0 0 1px var(--red)}
+  @keyframes glow{0%,100%{box-shadow:0 0 8px rgba(239,68,68,.4),inset 0 0 12px rgba(239,68,68,.25)}50%{box-shadow:0 0 30px rgba(239,68,68,.95),inset 0 0 40px rgba(239,68,68,.5)}}
+  .banner{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:92%;max-width:440px;text-align:center;background:rgba(185,28,28,.95);border-radius:12px;padding:12px;pointer-events:none}
+  .banner b{display:block;font-size:clamp(15px,3.4vw,21px);letter-spacing:.06em}
+
+  /* camera: invisible but still rendering, so AI and streaming keep running */
+  .camwrap{position:absolute;left:14px;bottom:14px;width:320px;max-width:80%;opacity:0;pointer-events:none;z-index:0}
+  .camwrap.show{position:static;width:100%;max-width:420px;margin:12px auto 0;opacity:1}
+  @media (prefers-reduced-motion:reduce){#snow{display:none}.stage.alert{animation:none;box-shadow:0 0 20px var(--red)}.flip.go .flap{display:none}}
 </style>
 </head>
 <body>
+<canvas id="snow" aria-hidden="true"></canvas>
 
 <header>
   <h1>📚 AI Study Assistant</h1>
@@ -82,17 +119,29 @@
   <section id="dashView" class="stack hidden">
     <div class="grid">
       <div class="card">
-        <div class="video">
-          <span id="badge" class="badge">Camera off</span>
-          <span id="livePill" class="badge livepill hidden">● LIVE to admin</span>
-          <video id="video" autoplay muted playsinline></video>
-          <canvas id="overlayCanvas"></canvas>
+        <div class="stage" id="stage">
+          <div class="pills">
+            <span id="badge" class="badge">Camera off</span>
+            <span id="livePill" class="badge livepill hidden">● LIVE to admin</span>
+          </div>
+          <div class="clock" role="timer" aria-label="Current time">
+            <div class="flip" id="hourCard"><span class="corner tl" id="cDate"></span><span class="corner bl" id="cAmPm"></span></div>
+            <div class="flip" id="minCard"><span class="corner tr" id="cDay"></span><span class="corner br" id="cSec"></span></div>
+          </div>
+          <div class="banner hidden" id="banner" role="alert"><b>⚠️ DISTRACTION DETECTED</b><span id="bannerReason"></span></div>
+          <div class="camwrap" id="camWrap">
+            <div class="video">
+              <video id="video" autoplay muted playsinline></video>
+              <canvas id="overlayCanvas"></canvas>
+            </div>
+          </div>
         </div>
         <p class="mute" id="detail">Starting a session streams your camera live to the administrator.</p>
         <div class="row">
           <button id="camBtn">Start Session</button>
+          <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
           <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
-          <button class="ghost" id="testBtn">Test alarm</button>
+          <button class="ghost" id="testBtn">Test sound</button>
           <button class="danger" id="resetBtn">Stop / Reset alarm</button>
         </div>
         <div class="msg" id="camMsg"></div>
@@ -103,6 +152,7 @@
           <label class="toggle">Sleep Detection<input type="checkbox" class="switch" id="tSleep"></label>
           <label class="toggle">Phone Detection<input type="checkbox" class="switch" id="tPhone"></label>
           <label class="toggle">Distraction Detection<input type="checkbox" class="switch" id="tDistract"></label>
+          <label class="toggle"><span>Alarm Sound: <b id="soundLabel">OFF</b></span><input type="checkbox" class="switch" id="tSound"></label>
         </div>
         <div class="card">
           <h2>Settings</h2>
@@ -197,7 +247,8 @@ const RTC_CONFIG = {
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const OBJECT_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-const ALARM_AFTER = 3000, GRACE = 700;
+const ALARM_AFTER = 3000, GRACE = 700, ALERT_SHOW_AFTER = 800;
+const REASON = { sleeping:"Sleeping", phone:"Phone Detected", distracted:"Looking Away / Not at Desk" };
 const DEFAULTS = { sleep:true, phone:true, distract:true, autoStop:false, eye:0.5, droop:22, yaw:35, vol:60 };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 const FIELD = { focused:"study", sleeping:"sleep", phone:"phone", distracted:"away" };
@@ -262,6 +313,7 @@ onAuthStateChanged(auth, user => {
   $("dashView").classList.toggle("hidden", !user);
   $("logoutBtn").classList.toggle("hidden", !user);
   $("who").textContent = "";
+  setSound(false); setPreview(false);
   if (!user) return;
   applySettings();
   const fail = err => $("camMsg").textContent = "Database error: " + err.message + " (check your database rules).";
@@ -285,7 +337,7 @@ function saveSetting(k, v){ cfg[k] = v; applySettings(); if (uid) set(ref(db, `u
 for (const [id, k, type] of [["tSleep","sleep","sleeping"],["tPhone","phone","phone"],["tDistract","distract","distracted"],["tAuto","autoStop"]]) {
   $(id).onchange = e => {
     saveSetting(k, e.target.checked);
-    if (!e.target.checked && type) { delete timers[type]; if (alarmType === type) stopAlarm(); }
+    if (!e.target.checked && type) { delete timers[type]; if (alarmType === type) stopAlarm(); showAlert(null); }
   };
 }
 for (const [id, k] of [["rEye","eye"],["rDroop","droop"],["rYaw","yaw"],["rVol","vol"]]) {
@@ -294,13 +346,21 @@ for (const [id, k] of [["rEye","eye"],["rDroop","droop"],["rYaw","yaw"],["rVol",
 }
 
 /* ---------- alarm (Web Audio) ---------- */
-let audioCtx = null, alarmNodes = null, alarmType = null, timers = {};
+let audioCtx = null, alarmNodes = null, alarmType = null, alarmText = "", timers = {};
 function ensureAudio(){
   audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === "suspended") audioCtx.resume();
 }
+let soundOn = false;          // muted at every login
 function startAlarm(type, text){
-  ensureAudio(); stopAlarm(); alarmType = type;
+  stopAlarm(); alarmType = type; alarmText = text;
+  $("alarmText").textContent = "⚠️ " + text;
+  $("alarmStop").textContent = soundOn ? "Stop Alarm" : "Dismiss";
+  $("alarmBar").classList.remove("hidden");
+  if (soundOn || type === "test") startSound();
+}
+function startSound(){
+  ensureAudio(); stopSound();
   const osc = audioCtx.createOscillator(), lfo = audioCtx.createOscillator();
   const gain = audioCtx.createGain(), pitchDepth = audioCtx.createGain(), volDepth = audioCtx.createGain();
   const vol = cfg.vol / 100 * 0.4;
@@ -311,14 +371,22 @@ function startAlarm(type, text){
   osc.connect(gain).connect(audioCtx.destination);
   osc.start(); lfo.start();
   alarmNodes = [osc, lfo, gain];
-  $("alarmText").textContent = "⚠️ " + text;
-  $("alarmBar").classList.remove("hidden");
+}
+function stopSound(){
+  if (alarmNodes) { alarmNodes[0].stop(); alarmNodes[1].stop(); alarmNodes[2].disconnect(); alarmNodes = null; }
 }
 function stopAlarm(){
-  if (alarmNodes) { alarmNodes[0].stop(); alarmNodes[1].stop(); alarmNodes[2].disconnect(); alarmNodes = null; }
+  stopSound();
   alarmType = null; $("alarmBar").classList.add("hidden");
 }
-function resetAlarm(){ stopAlarm(); timers = {}; }
+function setSound(on){
+  soundOn = on; $("tSound").checked = on; $("soundLabel").textContent = on ? "ON" : "OFF";
+  if (!alarmType || alarmType === "test") return;
+  if (on) startSound(); else stopSound();
+  $("alarmStop").textContent = on ? "Stop Alarm" : "Dismiss";
+}
+$("tSound").onchange = e => { ensureAudio(); setSound(e.target.checked); };
+function resetAlarm(){ stopAlarm(); timers = {}; showAlert(null); }
 $("alarmStop").onclick = $("resetBtn").onclick = resetAlarm;
 $("testBtn").onclick = () => { startAlarm("test", "Test alarm"); setTimeout(() => { if (alarmType === "test") stopAlarm(); }, 2000); };
 
@@ -482,9 +550,12 @@ function tick(){
       }
     } else if (t && now - t.seen > GRACE) delete timers[type];
   }
-  if (cfg.autoStop && alarmType && alarmType !== "test" && state === "focused" && !Object.keys(timers).length) stopAlarm();
+  if ((cfg.autoStop || !soundOn) && alarmType && alarmType !== "test" && state === "focused" && !Object.keys(timers).length) stopAlarm();
 
   const alarming = !!alarmType && alarmType !== "test";
+  // Wait a moment before showing the banner so that blinks do not flash it.
+  const current = timers[state] && now - timers[state].since > ALERT_SHOW_AFTER ? state : null;
+  showAlert(current || (alarming ? alarmType : null));
   if (alarming) setBadge("ALARM: " + LABEL[alarmType], "red");
   else if (state === "focused") setBadge("Studying", "green");
   else if (state === "idle") setBadge(LABEL.idle, "");
@@ -505,6 +576,73 @@ function tick(){
   if (signature !== lastSent || now - lastBeat > 3000) { lastSent = signature; lastBeat = now; publishStatus(); }
 }
 function setBadge(text, color){ const b = $("badge"); b.textContent = text; b.className = "badge " + color; }
+
+/* ---------- clock display ---------- */
+function showAlert(type){
+  $("stage").classList.toggle("alert", !!type);
+  $("banner").classList.toggle("hidden", !type);
+  if (type && $("bannerReason").textContent !== REASON[type]) $("bannerReason").textContent = REASON[type];
+}
+function makeFlip(card){
+  const parts = ["half top","half bottom","flap top","flap bottom"].map(cls => {
+    const el = document.createElement("div"); el.className = cls; el.appendChild(document.createElement("span"));
+    card.appendChild(el); return el.firstChild;
+  });
+  const [top, bottom, flapTop, flapBottom] = parts;
+  let shown = null, done = null;
+  return value => {
+    if (value === shown) return;
+    const old = shown ?? value; shown = value;
+    clearTimeout(done); card.classList.remove("go");
+    top.textContent = flapBottom.textContent = value;
+    bottom.textContent = flapTop.textContent = old;
+    if (old === value) return;
+    void card.offsetWidth;    // restart the animation
+    card.classList.add("go");
+    done = setTimeout(() => { bottom.textContent = value; card.classList.remove("go"); }, 520);
+  };
+}
+const flipHour = makeFlip($("hourCard")), flipMin = makeFlip($("minCard"));
+function updateClock(){
+  const d = new Date();
+  flipHour(pad(d.getHours() % 12 || 12)); flipMin(pad(d.getMinutes()));
+  $("cSec").textContent = pad(d.getSeconds());
+  $("cAmPm").textContent = d.getHours() < 12 ? "AM" : "PM";
+  $("cDate").textContent = d.toLocaleDateString("en-US", { month:"short", day:"numeric" });
+  $("cDay").textContent = d.toLocaleDateString("en-US", { weekday:"long" });
+}
+updateClock(); setInterval(updateClock, 250);
+
+function setPreview(show){
+  $("camWrap").classList.toggle("show", show);
+  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
+  $("previewBtn").setAttribute("aria-pressed", show);
+}
+$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
+
+/* ---------- snowfall ---------- */
+{
+  const snow = $("snow"), g = snow.getContext("2d");
+  let w = 0, h = 0, flakes = [], last = 0;
+  const flake = y => ({ x: Math.random()*w, y, r: Math.random()*1.8 + 0.7, v: Math.random()*22 + 12, p: Math.random()*6.28, a: Math.random()*0.35 + 0.2 });
+  function resize(){
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight; snow.width = w*dpr; snow.height = h*dpr; g.setTransform(dpr,0,0,dpr,0,0);
+    flakes = Array.from({ length: Math.min(120, Math.round(w/12)) }, () => flake(Math.random()*h));
+  }
+  function frame(t){
+    const dt = Math.min((t - last)/1000, 0.05); last = t;
+    g.clearRect(0, 0, w, h); g.fillStyle = "#dbe6ff";
+    flakes.forEach((f, i) => {
+      f.y += f.v*dt; f.x += Math.sin(t/1800 + f.p)*8*dt;
+      if (f.y > h + 4) flakes[i] = flake(-4);
+      g.globalAlpha = f.a; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.29); g.fill();
+    });
+    requestAnimationFrame(frame);
+  }
+  addEventListener("resize", resize); resize();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(frame);
+}
 
 /* ---------- live streaming (WebRTC, Firebase for signalling) ---------- */
 function publishStatus(){
