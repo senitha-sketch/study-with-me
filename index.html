@@ -58,7 +58,8 @@
   /* clock stage */
   .stage{position:relative;border-radius:18px;padding:14px;background:#05070d;border:2px solid var(--line);overflow:hidden}
   .pills{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-  .livepill{background:#b91c1c}
+  .livedot{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:dotpulse 1.8s infinite}
+  @keyframes dotpulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 6px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
   .clock{container-type:inline-size;display:grid;grid-template-columns:1fr 1fr;gap:3%;position:relative;z-index:1}
   .flip{position:relative;aspect-ratio:5/6;border-radius:5cqw;background:#111319;perspective:900px;user-select:none}
   .half,.flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:#14161d}
@@ -87,6 +88,9 @@
   /* camera: invisible but still rendering, so AI and streaming keep running */
   .camwrap{position:absolute;left:14px;bottom:14px;width:320px;max-width:80%;opacity:0;pointer-events:none;z-index:0}
   .camwrap.show{position:static;width:100%;max-width:420px;margin:12px auto 0;opacity:1}
+  .stage:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#05070d;padding:4vh 4vw}
+  .stage:fullscreen .clock{max-width:min(900px,90vw);margin:0 auto;width:100%}
+  .stage:fullscreen .camwrap{display:none}
   @media (prefers-reduced-motion:reduce){#snow{display:none}.stage.alert{animation:none;box-shadow:0 0 20px var(--red)}.flip.go .flap{display:none}}
 </style>
 </head>
@@ -122,7 +126,7 @@
         <div class="stage" id="stage">
           <div class="pills">
             <span id="badge" class="badge">Camera off</span>
-            <span id="livePill" class="badge livepill hidden">● LIVE to admin</span>
+            <span id="liveDot" class="livedot hidden" title="Streaming live to your administrator" role="status" aria-label="Streaming live to your administrator"></span>
           </div>
           <div class="clock" role="timer" aria-label="Current time">
             <div class="flip" id="hourCard"><span class="corner tl" id="cDate"></span><span class="corner bl" id="cAmPm"></span></div>
@@ -140,6 +144,7 @@
         <div class="row">
           <button id="camBtn">Start Session</button>
           <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
+          <button class="ghost" id="fsBtn">Fullscreen Clock</button>
           <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
           <button class="ghost" id="testBtn">Test sound</button>
           <button class="danger" id="resetBtn">Stop / Reset alarm</button>
@@ -408,7 +413,13 @@ function loadModels(){
 
 /* ---------- session ---------- */
 const video = $("video"), canvas = $("overlayCanvas");
-let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0;
+let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0, wakeLock = null;
+async function requestWakeLock(){
+  try { wakeLock = await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => wakeLock = null); }
+  catch { wakeLock = null; }   // best-effort: not every browser/device supports this
+}
+async function releaseWakeLock(){ const w = wakeLock; wakeLock = null; try { await w?.release(); } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionId && !wakeLock) requestWakeLock(); });
 let base = null, calSamples = [], pose = null, drooped = false, state = "idle";
 let lastTick = 0, lastObject = 0, lastPhone = -1e9, phoneBoxes = [], lastFlush = 0, lastBeat = 0, lastSent = "";
 let pending = {};           // seconds not yet written: { "YYYY-MM-DD": { study, sleep, phone, away, alerts } }
@@ -444,7 +455,7 @@ async function startSession(){
   sessionStart = Date.now(); timers = {}; base = null; calSamples = []; pose = null; drooped = false;
   lastPhone = -1e9; phoneBoxes = []; lastSent = ""; state = "idle";
   lastTick = lastFlush = performance.now(); lastBeat = 0;
-  startStreaming();
+  startStreaming(); requestWakeLock();
   $("camBtn").textContent = "Stop Session"; $("calBtn").disabled = false;
   // A worker timer keeps detection and time logging running in background tabs.
   const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),150)"], { type:"text/javascript" }));
@@ -455,6 +466,7 @@ async function startSession(){
 function stopSession(){
   token++; starting = false;
   ticker?.terminate(); ticker = null;
+  releaseWakeLock();
   flush();
   if (sessionId) stopStreaming();
   sessionId = null;
@@ -620,6 +632,13 @@ function setPreview(show){
 }
 $("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
 
+function toggleFullscreen(){
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $("stage").requestFullscreen?.().catch(() => $("camMsg").textContent = "Fullscreen is not available on this device.");
+}
+$("fsBtn").onclick = toggleFullscreen;
+document.addEventListener("fullscreenchange", () => $("fsBtn").textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen Clock");
+
 /* ---------- snowfall ---------- */
 {
   const snow = $("snow"), g = snow.getContext("2d");
@@ -651,7 +670,7 @@ function publishStatus(){
     .catch(err => $("camMsg").textContent = "Live status failed: " + err.message);
 }
 function startStreaming(){
-  $("livePill").classList.remove("hidden");
+  $("liveDot").classList.remove("hidden");
   sessionUnsubs.push(onValue(ref(db, ".info/connected"), s => {
     if (!s.val()) return;
     onDisconnect(ref(db, `live/${uid}`)).remove();
@@ -688,7 +707,7 @@ function closePeer(id){
 function stopStreaming(){
   sessionUnsubs.forEach(u => u()); sessionUnsubs = [];
   [...peers.keys()].forEach(closePeer);
-  $("livePill").classList.add("hidden");
+  $("liveDot").classList.add("hidden");
   if (uid) { remove(ref(db, `live/${uid}`)); remove(ref(db, `signals/${uid}`)); }
 }
 addEventListener("pagehide", () => { if (stream || starting) stopSession(); });
