@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Study Assistant</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1020">
 <meta property="og:title" content="AI Study Assistant — Stay Focused & Study Smarter">
 <meta property="og:description" content="AI-powered sleep, phone & distraction alerts with a flip clock and daily study analytics. No video recorded.">
 <meta property="og:image" content="https://your-site-link.com/preview.jpg">
@@ -1018,6 +1020,8 @@ $("taskForm").onsubmit = e => {
   else push(ref(db, `tasks/${uid}`), { ...data, createdAt: Date.now() });
   closeTaskModal();
 };
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 </script>
 </body>
 </html>
