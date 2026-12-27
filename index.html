@@ -522,7 +522,7 @@ function stopSession(){
   canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
   resetAlarm(); state = "idle";
   $("camBtn").textContent = "Start Session"; $("calBtn").disabled = true; $("sessionClock").textContent = "";
-  setBadge("Camera off", ""); $("detail").textContent = "Starting a session streams your camera live to the administrator.";
+  setBadge("Camera off", ""); $("detail").textContent = "Camera access is only used for real-time AI focus detection (sleep, phone, and distraction alerts). No video or photos are ever recorded or saved to any server.";
 }
 
 /* ---------- time logging ---------- */
