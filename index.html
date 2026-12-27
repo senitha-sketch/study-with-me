@@ -6,8 +6,8 @@
 <title>AI Study Assistant</title>
 <meta property="og:title" content="AI Study Assistant — Stay Focused & Study Smarter">
 <meta property="og:description" content="AI-powered sleep, phone & distraction alerts with a flip clock and daily study analytics. No video recorded.">
-<meta property="og:image" content="Gemini_Generated_Image_c7ed532b9a1fdd33.jpeg">
-<meta property="og:url" content="https://senitha-sketch.github.io/study-with-me/">
+<meta property="og:image" content="https://your-site-link.com/preview.jpg">
+<meta property="og:url" content="https://your-site-link.com/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -58,6 +58,11 @@
   .scroll{overflow-x:auto}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .task-item{display:flex;align-items:center;gap:10px;background:#0d1326;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:8px}
+  .task-item label{display:flex;align-items:center;gap:10px;flex:1;cursor:pointer}
+  .task-item input[type=checkbox]{accent-color:var(--green);width:17px;height:17px;flex:none}
+  .task-item.done span{text-decoration:line-through;color:var(--mute)}
+  .task-del{background:transparent;border:0;color:var(--mute);padding:4px 8px;font-weight:700;cursor:pointer}
   #alarmBar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;padding:14px 20px;display:flex;justify-content:center;gap:16px;align-items:center;flex-wrap:wrap;font-weight:700}
   #alarmBar button{background:#fff;color:#900}
 
@@ -197,6 +202,18 @@
         <div class="stat">On phone<b id="sPhone">0s</b></div>
         <div class="stat">Away<b id="sAway">0s</b></div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>Weekly Tasks <span class="mute" id="taskCount"></span></h2>
+        <button class="ghost" id="clearDoneBtn">Clear completed</button>
+      </div>
+      <form id="taskForm" class="row">
+        <input type="text" id="taskInput" placeholder="Add a task…" maxlength="80" style="flex:1;margin-bottom:0">
+        <button type="submit">Add</button>
+      </form>
+      <div id="taskList"></div>
     </div>
 
     <div class="card">
@@ -367,7 +384,7 @@ $("authForm").onsubmit = async e => {
 
 onAuthStateChanged(auth, user => {
   unsubs.forEach(u => u()); unsubs = [];
-  uid = user?.uid || null; stats = {}; userName = ""; cfg = { ...DEFAULTS };
+  uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS };
   $("authView").classList.toggle("hidden", !!user);
   $("dashView").classList.toggle("hidden", !user);
   $("logoutBtn").classList.toggle("hidden", !user);
@@ -382,6 +399,7 @@ onAuthStateChanged(auth, user => {
     cfg = { ...DEFAULTS, ...v.settings }; applySettings();
   }, fail));
   unsubs.push(onValue(ref(db, `stats/${uid}`), s => { stats = s.val() || {}; renderToday(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, `tasks/${uid}`), s => { tasksData = s.val() || {}; renderTasks(); }, fail));
 });
 
 $("logoutBtn").onclick = async () => { stopSession(); await signOut(auth); };
@@ -830,6 +848,39 @@ $("tabs").onclick = e => {
   if (b.id === "lineBtn") { lineMode = !lineMode; b.classList.toggle("on", lineMode); }
   else { view = b.dataset.view; $("tabs").querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b)); }
   renderAnalytics();
+};
+
+/* ---------- Weekly Tasks ---------- */
+let tasksData = {};
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+function renderTasks(){
+  const entries = Object.entries(tasksData).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+  const done = entries.filter(([, t]) => t.done).length;
+  $("taskCount").textContent = entries.length ? `${done}/${entries.length} done` : "";
+  $("taskList").innerHTML = entries.map(([id, t]) => `
+    <div class="task-item${t.done ? " done" : ""}">
+      <label><input type="checkbox" data-id="${escHtml(id)}" ${t.done ? "checked" : ""}><span>${escHtml(t.text)}</span></label>
+      <button type="button" class="task-del" data-id="${escHtml(id)}" aria-label="Delete task">✕</button>
+    </div>`).join("") || '<p class="mute">No tasks yet.</p>';
+}
+$("taskForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("taskInput").value.trim();
+  if (!text || !uid) return;
+  push(ref(db, `tasks/${uid}`), { text, done: false, createdAt: Date.now() });
+  $("taskForm").reset();
+};
+$("taskList").onclick = e => {
+  const del = e.target.closest(".task-del");
+  if (del) remove(ref(db, `tasks/${uid}/${del.dataset.id}`));
+};
+$("taskList").onchange = e => {
+  const box = e.target.closest('input[type=checkbox]');
+  if (box) update(ref(db, `tasks/${uid}/${box.dataset.id}`), { done: box.checked });
+};
+$("clearDoneBtn").onclick = () => {
+  if (!uid) return;
+  for (const [id, t] of Object.entries(tasksData)) if (t.done) remove(ref(db, `tasks/${uid}/${id}`));
 };
 </script>
 </body>
