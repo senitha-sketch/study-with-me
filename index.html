@@ -58,11 +58,36 @@
   .scroll{overflow-x:auto}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-  .task-item{display:flex;align-items:center;gap:10px;background:#0d1326;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:8px}
-  .task-item label{display:flex;align-items:center;gap:10px;flex:1;cursor:pointer}
-  .task-item input[type=checkbox]{accent-color:var(--green);width:17px;height:17px;flex:none}
-  .task-item.done span{text-decoration:line-through;color:var(--mute)}
-  .task-del{background:transparent;border:0;color:var(--mute);padding:4px 8px;font-weight:700;cursor:pointer}
+  input[type=date],input[type=time],select{width:100%;background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:11px;font:inherit;margin-bottom:12px}
+  .modal-overlay{position:fixed;inset:0;background:rgba(5,7,13,.72);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
+  .modal-overlay.hidden{display:none}
+  .modal-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:420px;width:100%;max-height:90vh;overflow:auto}
+  .modal-box h2{margin-top:0}
+  .task-group summary{cursor:pointer;font-weight:700;padding:8px 0;list-style:none;color:var(--text)}
+  .task-group summary::-webkit-details-marker{display:none}
+  .task-group summary::before{content:"▸ ";color:var(--mute)}
+  .task-group[open] summary::before{content:"▾ "}
+  .task-group .mute{font-weight:400}
+  .task-row{display:flex;align-items:flex-start;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
+  .task-row:last-child{border-bottom:0}
+  .task-row.done .task-title{text-decoration:line-through;color:var(--mute)}
+  .task-check{position:relative;display:inline-flex;cursor:pointer;flex:none;margin-top:2px}
+  .task-check input{position:absolute;inset:0;opacity:0;width:24px;height:24px;margin:0;cursor:pointer}
+  .task-check .checkmark{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;transition:.15s;pointer-events:none}
+  .task-check input:checked + .checkmark{background:var(--green);border-color:var(--green)}
+  .task-check .checkmark::after{content:"";width:6px;height:10px;border:solid #04210f;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px);opacity:0}
+  .task-check input:checked + .checkmark::after{opacity:1}
+  .task-main{flex:1;min-width:0}
+  .task-title{font-weight:600}
+  .task-meta{display:flex;gap:8px;align-items:center;font-size:12px;margin:3px 0;flex-wrap:wrap}
+  .task-subject{font-weight:600}
+  .task-progress-row{display:flex;align-items:center;gap:8px;margin-top:5px}
+  .task-progress-track{background:#0d1326;border-radius:99px;height:5px;flex:1;overflow:hidden}
+  .task-progress-bar{height:100%;background:var(--accent);border-radius:99px}
+  .task-pct{font-size:11px;color:var(--mute);flex:none;width:32px;text-align:right}
+  .task-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none;white-space:nowrap}
+  .task-actions{display:flex;gap:2px}
+  .task-edit,.task-del{background:transparent;border:0;color:var(--mute);padding:3px 7px;font-weight:700;cursor:pointer;font-size:13px}
   #alarmBar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;padding:14px 20px;display:flex;justify-content:center;gap:16px;align-items:center;flex-wrap:wrap;font-weight:700}
   #alarmBar button{background:#fff;color:#900}
 
@@ -206,14 +231,41 @@
 
     <div class="card">
       <div class="row" style="justify-content:space-between">
-        <h2>Weekly Tasks <span class="mute" id="taskCount"></span></h2>
-        <button class="ghost" id="clearDoneBtn">Clear completed</button>
+        <h2>Tasks</h2>
+        <button id="newTaskBtn">+ New Task</button>
       </div>
-      <form id="taskForm" class="row">
-        <input type="text" id="taskInput" placeholder="Add a task…" maxlength="80" style="flex:1;margin-bottom:0">
-        <button type="submit">Add</button>
-      </form>
-      <div id="taskList"></div>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+        <select id="taskSubjectFilter" aria-label="Filter by subject" style="width:auto;margin-bottom:0"><option value="">All subjects</option></select>
+        <div class="row" id="taskTabs">
+          <button type="button" class="ghost on" data-tab="upcoming">Upcoming</button>
+          <button type="button" class="ghost" data-tab="past">Past</button>
+        </div>
+      </div>
+      <div id="taskGroups"></div>
+    </div>
+
+    <div class="modal-overlay hidden" id="taskModal">
+      <div class="modal-box">
+        <h2 id="taskModalTitle">New Task</h2>
+        <form id="taskForm">
+          <input type="hidden" id="taskId">
+          <input type="text" id="taskTitle" placeholder="Task title" maxlength="100" required>
+          <input type="text" id="taskSubject" placeholder="Subject (e.g. Combined Maths)" maxlength="40">
+          <select id="taskType">
+            <option>Assignment</option><option>Homework</option><option>Reading</option><option>Revision</option><option>Exam Prep</option>
+          </select>
+          <div class="row">
+            <input type="date" id="taskDate" required style="flex:1">
+            <input type="time" id="taskTime" style="flex:1">
+          </div>
+          <label class="mute">Progress: <span id="taskProgressVal">0</span>%<input type="range" id="taskProgress" min="0" max="100" step="10" value="0"></label>
+          <div class="msg" id="taskModalMsg"></div>
+          <div class="row">
+            <button type="submit">Save</button>
+            <button type="button" class="ghost" id="taskCancelBtn">Cancel</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <div class="card">
@@ -850,37 +902,121 @@ $("tabs").onclick = e => {
   renderAnalytics();
 };
 
-/* ---------- Weekly Tasks ---------- */
-let tasksData = {};
+/* ---------- Tasks ---------- */
+let tasksData = {}, taskTab = "upcoming";
 const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-function renderTasks(){
-  const entries = Object.entries(tasksData).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
-  const done = entries.filter(([, t]) => t.done).length;
-  $("taskCount").textContent = entries.length ? `${done}/${entries.length} done` : "";
-  $("taskList").innerHTML = entries.map(([id, t]) => `
-    <div class="task-item${t.done ? " done" : ""}">
-      <label><input type="checkbox" data-id="${escHtml(id)}" ${t.done ? "checked" : ""}><span>${escHtml(t.text)}</span></label>
-      <button type="button" class="task-del" data-id="${escHtml(id)}" aria-label="Delete task">✕</button>
-    </div>`).join("") || '<p class="mute">No tasks yet.</p>';
+const subjectColor = s => { if (!s) return "#8f9ab8"; let h = 0; for (const c of s) h = (h*31 + c.charCodeAt(0)) % 360; return `hsl(${h},65%,68%)`; };
+const todayKey = () => dayKey();
+function daysBetween(a, b){ return Math.round((new Date(a+"T00:00") - new Date(b+"T00:00")) / 86400000); }
+function fmtDate(d){ return new Date(d+"T00:00").toLocaleDateString(undefined, { weekday:"short", month:"short", day:"numeric" }); }
+function fmtTime(t){
+  if (!t) return "All day";
+  const [h, m] = t.split(":").map(Number);
+  return new Date(2000,0,1,h,m).toLocaleTimeString(undefined, { hour:"numeric", minute:"2-digit" });
 }
+const GROUP_LABEL = { today:"Today", tomorrow:"Tomorrow", thisWeek:"This week", nextWeek:"Next week", later:"Later", overdue:"Overdue", completed:"Completed" };
+function groupFor(t){
+  if (t.done) return "completed";
+  const diff = daysBetween(t.date, todayKey());
+  if (diff < 0) return "overdue";
+  if (diff === 0) return "today";
+  if (diff === 1) return "tomorrow";
+  if (diff <= 6) return "thisWeek";
+  if (diff <= 13) return "nextWeek";
+  return "later";
+}
+function renderTaskFilterOptions(){
+  const subjects = [...new Set(Object.values(tasksData).map(t => t.subject).filter(Boolean))].sort();
+  const sel = $("taskSubjectFilter"), keep = sel.value;
+  sel.innerHTML = '<option value="">All subjects</option>' + subjects.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join("");
+  if (subjects.includes(keep)) sel.value = keep;
+}
+function renderTasks(){
+  renderTaskFilterOptions();
+  const subjectFilter = $("taskSubjectFilter").value;
+  const order = taskTab === "upcoming" ? ["today","tomorrow","thisWeek","nextWeek","later"] : ["overdue","completed"];
+  const entries = Object.entries(tasksData).filter(([, t]) => !subjectFilter || t.subject === subjectFilter);
+  const groups = {};
+  for (const [id, t] of entries) { const g = groupFor(t); if (order.includes(g)) (groups[g] ||= []).push([id, t]); }
+  for (const g in groups) groups[g].sort((a, b) => (a[1].date + (a[1].time || "23:59")).localeCompare(b[1].date + (b[1].time || "23:59")));
+  const showTime = g => g === "today" || g === "tomorrow";
+  $("taskGroups").innerHTML = order.filter(g => groups[g]?.length).map(g => `
+    <details class="task-group" open>
+      <summary>${GROUP_LABEL[g]} <span class="mute">· ${groups[g].length}</span></summary>
+      ${groups[g].map(([id, t]) => `
+        <div class="task-row${t.done ? " done" : ""}">
+          <label class="task-check"><input type="checkbox" data-id="${escHtml(id)}" ${t.done ? "checked" : ""}><span class="checkmark"></span></label>
+          <div class="task-main">
+            <div class="task-title">${escHtml(t.title)}</div>
+            <div class="task-meta">
+              ${t.subject ? `<span class="task-subject" style="color:${subjectColor(t.subject)}">${escHtml(t.subject)}</span>` : ""}
+              ${t.type ? `<span class="mute">${escHtml(t.type)}</span>` : ""}
+            </div>
+            <div class="task-progress-row"><div class="task-progress-track"><div class="task-progress-bar" style="width:${t.progress || 0}%"></div></div><span class="task-pct">${t.progress || 0}%</span></div>
+          </div>
+          <div class="task-side">
+            <span class="mute">${showTime(g) ? fmtTime(t.time) : fmtDate(t.date)}</span>
+            <div class="task-actions">
+              <button type="button" class="task-edit" data-id="${escHtml(id)}" aria-label="Edit task">✎</button>
+              <button type="button" class="task-del" data-id="${escHtml(id)}" aria-label="Delete task">✕</button>
+            </div>
+          </div>
+        </div>`).join("")}
+    </details>`).join("") || '<p class="mute">No tasks here.</p>';
+}
+$("taskTabs").onclick = e => {
+  const b = e.target.closest("button[data-tab]");
+  if (!b) return;
+  taskTab = b.dataset.tab;
+  $("taskTabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  renderTasks();
+};
+$("taskSubjectFilter").onchange = renderTasks;
+
+function openTaskModal(id){
+  const t = id ? tasksData[id] : null;
+  $("taskModalTitle").textContent = t ? "Edit Task" : "New Task";
+  $("taskId").value = id || "";
+  $("taskTitle").value = t?.title || "";
+  $("taskSubject").value = t?.subject || "";
+  $("taskType").value = t?.type || "Assignment";
+  $("taskDate").value = t?.date || todayKey();
+  $("taskTime").value = t?.time || "";
+  $("taskProgress").value = t?.progress || 0;
+  $("taskProgressVal").textContent = t?.progress || 0;
+  $("taskModalMsg").textContent = "";
+  $("taskModal").classList.remove("hidden");
+}
+function closeTaskModal(){ $("taskModal").classList.add("hidden"); }
+$("newTaskBtn").onclick = () => openTaskModal(null);
+$("taskCancelBtn").onclick = closeTaskModal;
+$("taskProgress").oninput = e => $("taskProgressVal").textContent = e.target.value;
+$("taskGroups").onclick = e => {
+  const edit = e.target.closest(".task-edit"), del = e.target.closest(".task-del");
+  if (edit) openTaskModal(edit.dataset.id);
+  else if (del) remove(ref(db, `tasks/${uid}/${del.dataset.id}`));
+};
+$("taskGroups").onchange = e => {
+  const box = e.target.closest('input[type=checkbox]');
+  if (!box) return;
+  const patch = { done: box.checked };
+  if (box.checked) patch.progress = 100;
+  update(ref(db, `tasks/${uid}/${box.dataset.id}`), patch);
+};
 $("taskForm").onsubmit = e => {
   e.preventDefault();
-  const text = $("taskInput").value.trim();
-  if (!text || !uid) return;
-  push(ref(db, `tasks/${uid}`), { text, done: false, createdAt: Date.now() });
-  $("taskForm").reset();
-};
-$("taskList").onclick = e => {
-  const del = e.target.closest(".task-del");
-  if (del) remove(ref(db, `tasks/${uid}/${del.dataset.id}`));
-};
-$("taskList").onchange = e => {
-  const box = e.target.closest('input[type=checkbox]');
-  if (box) update(ref(db, `tasks/${uid}/${box.dataset.id}`), { done: box.checked });
-};
-$("clearDoneBtn").onclick = () => {
   if (!uid) return;
-  for (const [id, t] of Object.entries(tasksData)) if (t.done) remove(ref(db, `tasks/${uid}/${id}`));
+  const title = $("taskTitle").value.trim();
+  if (!title || !$("taskDate").value) return $("taskModalMsg").textContent = "A title and due date are required.";
+  const id = $("taskId").value;
+  const progress = +$("taskProgress").value;
+  const data = {
+    title, subject: $("taskSubject").value.trim(), type: $("taskType").value,
+    date: $("taskDate").value, time: $("taskTime").value, progress, done: progress >= 100
+  };
+  if (id) update(ref(db, `tasks/${uid}/${id}`), data);
+  else push(ref(db, `tasks/${uid}`), { ...data, createdAt: Date.now() });
+  closeTaskModal();
 };
 </script>
 </body>
