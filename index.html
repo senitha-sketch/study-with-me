@@ -166,7 +166,33 @@ const firebaseConfig = {
 /* ============================================================ */
 
 // STUN works on most home networks. For strict school/mobile networks, add a TURN server here.
-const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+const RTC_CONFIG = {
+  iceServers: [
+    {
+      urls: "stun:stun.relay.metered.ca:80",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:443",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+  ]
+};
 
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
