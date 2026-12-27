@@ -97,71 +97,18 @@ import { getDatabase, ref, set, remove, push, onValue, onChildAdded, onDisconnec
    PASTE YOUR FIREBASE CONFIG HERE  (same block as index.html)
    ============================================================ */
 const firebaseConfig = {
-  apiKey: "AIzaSyAAnP1w0_mFbXfECe0swCARsmgQNw7qDvQ",
-  authDomain: "study-with-me-c2747.firebaseapp.com",
-  projectId: "study-with-me-c2747",
-  storageBucket: "study-with-me-c2747.firebasestorage.app",
-  messagingSenderId: "1016682321254",
-  appId: "1:1016682321254:web:c4dd4e4985dd917d7224a7",
-  measurementId: "G-Z7RSHGP4VS"
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_PROJECT.firebaseapp.com",
+  databaseURL: "PASTE_DATABASE_URL",
+  projectId: "PASTE_PROJECT_ID",
+  appId: "PASTE_APP_ID"
 };
-
 /* ============================================================ */
 
 // The password is NOT stored in this file. Create this user in Firebase Authentication
 // with your admin password; Firebase checks it on its servers.
-const ADMIN_EMAIL = "admin@example.com";
-// STUN and reliable TURN servers to bypass strict firewalls & mobile networks
-const RTC_CONFIG = {
-  iceServers: [
-    {
-      urls: [
-        "stun:stun.l.google.com:19302",
-        "stun:stun1.l.google.com:19302",
-        "stun:stun2.l.google.com:19302",
-        "stun:stun.relay.metered.ca:80"
-      ]
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80",
-      username: "c29d2ba0e81d2f5ff5388557",
-      credential: "OVrpJmdTt5THiabB",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80?transport=tcp",
-      username: "c29d2ba0e81d2f5ff5388557",
-      credential: "OVrpJmdTt5THiabB",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:443",
-      username: "c29d2ba0e81d2f5ff5388557",
-      credential: "OVrpJmdTt5THiabB",
-    },
-    {
-      urls: "turns:global.relay.metered.ca:443?transport=tcp",
-      username: "c29d2ba0e81d2f5ff5388557",
-      credential: "OVrpJmdTt5THiabB",
-    },
-    // Backup free TURN server for fallback
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    },
-    {
-      urls: "turns:openrelay.metered.ca:443?transport=tcp",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    }
-  ],
-  iceCandidatePoolSize: 10
-};
-
+const ADMIN_EMAIL = "admin@studyassistant.example.com";
+const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
 const $ = id => document.getElementById(id);
