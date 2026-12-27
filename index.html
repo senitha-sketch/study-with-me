@@ -234,10 +234,16 @@ const firebaseConfig = {
 /* ============================================================ */
 
 // STUN works on most home networks. For strict school/mobile networks, add a TURN server here.
+// STUN and reliable TURN servers to bypass strict firewalls & mobile networks
 const RTC_CONFIG = {
   iceServers: [
     {
-      urls: "stun:stun.relay.metered.ca:80",
+      urls: [
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun2.l.google.com:19302",
+        "stun:stun.relay.metered.ca:80"
+      ]
     },
     {
       urls: "turn:global.relay.metered.ca:80",
@@ -259,7 +265,24 @@ const RTC_CONFIG = {
       username: "c29d2ba0e81d2f5ff5388557",
       credential: "OVrpJmdTt5THiabB",
     },
-  ]
+    // Backup free TURN server for fallback
+    {
+      urls: "turn:openrelay.metered.ca:80",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turn:openrelay.metered.ca:443",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turns:openrelay.metered.ca:443?transport=tcp",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    }
+  ],
+  iceCandidatePoolSize: 10
 };
 
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
