@@ -3,186 +3,76 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Study Assistant</title>
+<meta name="robots" content="noindex">
+<title>Admin Portal · AI Study Assistant</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root{--bg:#0b1020;--card:#141b30;--line:#26304d;--text:#e8ecf8;--mute:#8f9ab8;--accent:#2f6fd0;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:90px}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   .hidden{display:none!important}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
   header h1{font-size:18px;margin:0}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  main{max-width:1100px;margin:0 auto;padding:20px}
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .stack{display:flex;flex-direction:column;gap:18px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
   .card h2{font-size:15px;margin:0 0 12px}
   button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
   button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
   button.ghost.on{background:var(--accent);border-color:var(--accent)}
-  button.danger{background:#dc2626}
-  button:disabled{opacity:.5;cursor:default}
-  input[type=text],input[type=password]{width:100%;background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:11px;font:inherit;margin-bottom:12px}
-  .auth{max-width:400px;margin:6vh auto}
+  button:disabled{opacity:.5}
+  input,select{background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px;font:inherit}
+  .auth{max-width:380px;margin:8vh auto}
+  .auth input{width:100%;margin-bottom:12px}
   .msg{color:#fca5a5;min-height:22px;font-size:14px}
   .mute{color:var(--mute);font-size:13px}
-  .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
-  @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
-  .stack{display:flex;flex-direction:column;gap:18px}
-  .video{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
-  .video video,.video canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-  .badge{display:inline-block;padding:6px 14px;border-radius:99px;font-weight:700;font-size:14px;background:#334155;color:#fff}
+  .live{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+  .tile{border:2px solid var(--line);border-radius:12px;padding:10px}
+  .tile.red{border-color:var(--red)}
+  .tile video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:8px;display:block;margin-bottom:8px}
+  .badge{display:inline-block;padding:4px 11px;border-radius:99px;font-weight:700;font-size:13px;background:#334155;color:#fff}
   .badge.green{background:var(--green);color:#04210f}
-  .badge.amber{background:var(--amber);color:#2b1a00}
   .badge.red{background:var(--red)}
-  .toggle{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
-  .switch{appearance:none;width:42px;height:24px;border-radius:99px;background:#3a4566;position:relative;cursor:pointer;flex:none}
-  .switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.15s}
-  .switch:checked{background:var(--green)}
-  .switch:checked::after{left:21px}
-  input[type=range]{width:100%}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-  @media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
-  .stat{background:#0d1326;border-radius:10px;padding:10px;font-size:13px}
-  .stat b{display:block;font-size:20px}
   .chartbox{position:relative;height:280px;margin-bottom:18px}
-  .scroll{overflow-x:auto}
+  .scroll{overflow:auto;max-height:520px}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-  #alarmBar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#dc2626;padding:14px 20px;display:flex;justify-content:center;gap:16px;align-items:center;flex-wrap:wrap;font-weight:700}
-  #alarmBar button{background:#fff;color:#900}
-
-  /* snowfall sits behind all content */
-  #snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-  .card{background:rgba(20,27,48,.88)}
-
-  /* clock stage */
-  .stage{position:relative;border-radius:18px;padding:14px;background:#05070d;border:2px solid var(--line);overflow:hidden}
-  .pills{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-  .livedot{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:dotpulse 1.8s infinite}
-  @keyframes dotpulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 6px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
-  .clock{container-type:inline-size;display:grid;grid-template-columns:1fr 1fr;gap:3%;position:relative;z-index:1}
-  .flip{position:relative;aspect-ratio:5/6;border-radius:5cqw;background:#111319;perspective:900px;user-select:none}
-  .half,.flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:#14161d}
-  .half.top,.flap.top{top:0;border-radius:5cqw 5cqw 0 0;transform-origin:bottom}
-  .half.bottom,.flap.bottom{bottom:0;border-radius:0 0 5cqw 5cqw;transform-origin:top}
-  .half span,.flap span{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;font:700 26cqw/1 system-ui,Arial,sans-serif;font-variant-numeric:tabular-nums;color:#dcdde1}
-  .top span{top:0}
-  .bottom span{bottom:0}
-  .flap{display:none;backface-visibility:hidden}
-  .flip.go .flap{display:block}
-  .flip.go .flap.top{animation:flipTop .25s ease-in forwards}
-  .flip.go .flap.bottom{transform:rotateX(90deg);animation:flipBottom .25s .25s ease-out forwards}
-  @keyframes flipTop{to{transform:rotateX(-90deg)}}
-  @keyframes flipBottom{to{transform:rotateX(0)}}
-  .flip::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#000;z-index:3}
-  .corner{position:absolute;z-index:4;font-size:clamp(11px,3.2cqw,20px);color:#9ca0ab}
-  .tl{top:7%;left:9%}.tr{top:7%;right:9%}.bl{bottom:7%;left:9%}.br{bottom:7%;right:9%;font-variant-numeric:tabular-nums;color:#dcdde1}
-
-  /* distraction alert */
-  .stage.alert{border-color:var(--red);animation:glow 1.2s ease-in-out infinite}
-  .stage.alert .flip{box-shadow:0 0 0 1px var(--red)}
-  @keyframes glow{0%,100%{box-shadow:0 0 8px rgba(239,68,68,.4),inset 0 0 12px rgba(239,68,68,.25)}50%{box-shadow:0 0 30px rgba(239,68,68,.95),inset 0 0 40px rgba(239,68,68,.5)}}
-  .banner{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:92%;max-width:440px;text-align:center;background:rgba(185,28,28,.95);border-radius:12px;padding:12px;pointer-events:none}
-  .banner b{display:block;font-size:clamp(15px,3.4vw,21px);letter-spacing:.06em}
-
-  /* camera: invisible but still rendering, so AI and streaming keep running */
-  .camwrap{position:absolute;left:14px;bottom:14px;width:320px;max-width:80%;opacity:0;pointer-events:none;z-index:0}
-  .camwrap.show{position:static;width:100%;max-width:420px;margin:12px auto 0;opacity:1}
-  .stage:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#05070d;padding:4vh 4vw}
-  .stage:fullscreen .clock{max-width:min(900px,90vw);margin:0 auto;width:100%}
-  .stage:fullscreen .camwrap{display:none}
-  @media (prefers-reduced-motion:reduce){#snow{display:none}.stage.alert{animation:none;box-shadow:0 0 20px var(--red)}.flip.go .flap{display:none}}
 </style>
 </head>
 <body>
-<canvas id="snow" aria-hidden="true"></canvas>
-
 <header>
-  <h1>📚 AI Study Assistant</h1>
-  <div class="row">
-    <span id="who" class="mute"></span>
-    <button class="ghost hidden" id="logoutBtn">Log out</button>
-  </div>
+  <h1>🛡️ Admin Portal</h1>
+  <button class="ghost hidden" id="logoutBtn">Lock portal</button>
 </header>
-
 <main>
-  <section id="authView" class="card auth">
-    <h2 id="authTitle">Student Login</h2>
-    <form id="authForm">
-      <input type="text" id="name" placeholder="Student Name" autocomplete="username" maxlength="40" required>
-      <input type="password" id="pass" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required>
-      <div class="msg" id="authMsg"></div>
-      <div class="row">
-        <button type="submit" id="authSubmit">Log in</button>
-        <button type="button" class="ghost" id="authSwitch">Create account</button>
-      </div>
+  <section class="card auth" id="loginView">
+    <form id="loginForm">
+      <input type="password" id="pass" placeholder="Admin password" autocomplete="current-password" required>
+      <div class="msg" id="loginMsg"></div>
+      <button type="submit" id="unlockBtn">Unlock</button>
     </form>
-    <p class="mute">While a study session is running, your administrator can watch your camera live and see your study statistics. Video is streamed, not recorded.</p>
   </section>
 
-  <section id="dashView" class="stack hidden">
-    <div class="grid">
-      <div class="card">
-        <div class="stage" id="stage">
-          <div class="pills">
-            <span id="badge" class="badge">Camera off</span>
-            <span id="liveDot" class="livedot hidden" title="Streaming live to your administrator" role="status" aria-label="Streaming live to your administrator"></span>
-          </div>
-          <div class="clock" role="timer" aria-label="Current time">
-            <div class="flip" id="hourCard"><span class="corner tl" id="cDate"></span><span class="corner bl" id="cAmPm"></span></div>
-            <div class="flip" id="minCard"><span class="corner tr" id="cDay"></span><span class="corner br" id="cSec"></span></div>
-          </div>
-          <div class="banner hidden" id="banner" role="alert"><b>⚠️ DISTRACTION DETECTED</b><span id="bannerReason"></span></div>
-          <div class="camwrap" id="camWrap">
-            <div class="video">
-              <video id="video" autoplay muted playsinline></video>
-              <canvas id="overlayCanvas"></canvas>
-            </div>
-          </div>
-        </div>
-        <p class="mute" id="detail">Starting a session streams your camera live to the administrator.</p>
-        <div class="row">
-          <button id="camBtn">Start Session</button>
-          <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
-          <button class="ghost" id="fsBtn">Fullscreen Clock</button>
-          <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
-          <button class="ghost" id="testBtn">Test sound</button>
-          <button class="danger" id="resetBtn">Stop / Reset alarm</button>
-        </div>
-        <div class="msg" id="camMsg"></div>
-      </div>
-      <div class="stack">
-        <div class="card">
-          <h2>Detection modes</h2>
-          <label class="toggle">Sleep Detection<input type="checkbox" class="switch" id="tSleep"></label>
-          <label class="toggle">Phone Detection<input type="checkbox" class="switch" id="tPhone"></label>
-          <label class="toggle">Distraction Detection<input type="checkbox" class="switch" id="tDistract"></label>
-          <label class="toggle"><span>Alarm Sound: <b id="soundLabel">OFF</b></span><input type="checkbox" class="switch" id="tSound"></label>
-        </div>
-        <div class="card">
-          <h2>Settings</h2>
-          <label class="mute">Eye-closed threshold: <span id="vEye"></span><input type="range" id="rEye" min="0.3" max="0.8" step="0.05"></label>
-          <label class="mute">Head-droop angle: <span id="vDroop"></span>°<input type="range" id="rDroop" min="12" max="45" step="1"></label>
-          <label class="mute">Look-away angle: <span id="vYaw"></span>°<input type="range" id="rYaw" min="15" max="60" step="1"></label>
-          <label class="mute">Alarm volume: <span id="vVol"></span>%<input type="range" id="rVol" min="10" max="100" step="5"></label>
-          <label class="toggle">Stop alarm automatically when I refocus<input type="checkbox" class="switch" id="tAuto"></label>
-        </div>
-      </div>
-    </div>
-
+  <section id="panel" class="stack hidden">
     <div class="card">
-      <h2>Today <span class="mute" id="sessionClock"></span></h2>
-      <div class="stats">
-        <div class="stat">Studying<b id="sStudy">0s</b></div>
-        <div class="stat">Sleeping<b id="sSleep">0s</b></div>
-        <div class="stat">On phone<b id="sPhone">0s</b></div>
-        <div class="stat">Away<b id="sAway">0s</b></div>
-      </div>
+      <h2>Live monitoring <span class="mute" id="liveCount"></span></h2>
+      <div class="live" id="liveGrid"></div>
+      <p class="mute" id="noLive">No students are studying right now.</p>
     </div>
-
     <div class="card">
       <div class="row" style="justify-content:space-between">
-        <h2>My analytics</h2>
+        <h2>All students: study hours</h2>
+        <select id="rangeSel" aria-label="Summary range">
+          <option value="day">Today</option><option value="month" selected>This month</option><option value="year">This year</option><option value="all">All time</option>
+        </select>
+      </div>
+      <div class="chartbox" id="summaryBox"><canvas id="summaryChart" aria-label="Study hours by student"></canvas></div>
+      <details><summary>Show as table</summary><div class="scroll" id="summaryTable"></div></details>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="row"><h2 style="margin:0">Student analytics</h2><select id="studentSel" aria-label="Student"></select></div>
         <div class="row" id="tabs">
           <button class="ghost on" data-view="daily">Daily</button>
           <button class="ghost" data-view="monthly">Monthly</button>
@@ -198,15 +88,13 @@
   </section>
 </main>
 
-<div id="alarmBar" class="hidden"><span id="alarmText">Alert!</span><button id="alarmStop">Stop Alarm</button></div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { getAuth, setPersistence, browserSessionPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-import { getDatabase, ref, get, set, update, remove, push, onValue, onChildAdded, onChildRemoved, onDisconnect, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
+import { getAuth, setPersistence, browserSessionPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import { getDatabase, ref, set, remove, push, onValue, onChildAdded, onDisconnect } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
 
 /* ============================================================
-   PASTE YOUR FIREBASE CONFIG HERE  (same block as admin.html)
+   PASTE YOUR FIREBASE CONFIG HERE  (same block as index.html)
    ============================================================ */
 const firebaseConfig = {
   apiKey: "AIzaSyAAnP1w0_mFbXfECe0swCARsmgQNw7qDvQ",
@@ -220,7 +108,9 @@ const firebaseConfig = {
 
 /* ============================================================ */
 
-// STUN works on most home networks. For strict school/mobile networks, add a TURN server here.
+// The password is NOT stored in this file. Create this user in Firebase Authentication
+// with your admin password; Firebase checks it on its servers.
+const ADMIN_EMAIL = "admin@example.com";
 const RTC_CONFIG = {
   iceServers: [
     {
@@ -249,473 +139,153 @@ const RTC_CONFIG = {
   ]
 };
 
-const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const OBJECT_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-const ALARM_AFTER = 3000, GRACE = 700, ALERT_SHOW_AFTER = 800;
-const REASON = { sleeping:"Sleeping", phone:"Phone Detected", distracted:"Looking Away / Not at Desk" };
-const DEFAULTS = { sleep:true, phone:true, distract:true, autoStop:false, eye:0.5, droop:22, yaw:35, vol:60 };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
-const FIELD = { focused:"study", sleeping:"sleep", phone:"phone", distracted:"away" };
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const dur = sec => { const s = Math.round(sec), h = Math.floor(s/3600), m = Math.floor(s/60)%60; return h ? `${h}h ${m}m` : m ? `${m}m ${s%60}s` : `${s}s`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
 if (firebaseConfig.apiKey.startsWith("PASTE")) {
-  $("authMsg").textContent = "Setup needed: paste your firebaseConfig into index.html.";
-  $("authSubmit").disabled = true;
+  $("loginMsg").textContent = "Setup needed: paste your firebaseConfig into admin.html.";
+  $("unlockBtn").disabled = true;
   throw new Error("Firebase is not configured");
 }
-const app = initializeApp(firebaseConfig);
+// A separate app name keeps the admin login apart from a student login in the same browser.
+const app = initializeApp(firebaseConfig, "admin");
 const auth = getAuth(app), db = getDatabase(app);
 await setPersistence(auth, browserSessionPersistence);
 
-let uid = null, userName = "", cfg = { ...DEFAULTS }, stats = {}, unsubs = [], registerMode = false;
+let users = {}, stats = {}, liveData = {}, unsubs = [], clockOffset = 0, timer = null;
+const tiles = new Map();
 
-/* ---------- auth ---------- */
-$("authSwitch").onclick = () => {
-  registerMode = !registerMode;
-  $("authTitle").textContent = registerMode ? "Register a Student" : "Student Login";
-  $("authSubmit").textContent = registerMode ? "Register" : "Log in";
-  $("authSwitch").textContent = registerMode ? "Back to login" : "Create account";
-  $("authMsg").textContent = "";
-};
-// Firebase Auth needs an email, so each student name maps to a stable private address.
-async function emailFor(name){
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name.normalize("NFC").toLowerCase()));
-  return "s" + [...new Uint8Array(bytes)].slice(0,16).map(b => b.toString(16).padStart(2,"0")).join("") + "@students.example.com";
-}
-$("authForm").onsubmit = async e => {
-  e.preventDefault();
-  const name = $("name").value.trim().replace(/\s+/g, " "), pass = $("pass").value;
-  if (!name) return $("authMsg").textContent = "Enter your name.";
-  $("authSubmit").disabled = true; $("authMsg").textContent = "";
-  try {
-    const email = await emailFor(name);
-    const cred = await (registerMode ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, pass);
-    const profile = ref(db, `users/${cred.user.uid}`);
-    if (!(await get(profile)).val()?.name) await update(profile, { name, createdAt: serverTimestamp() });
-    $("authForm").reset();
-    if (registerMode) $("authSwitch").click();
-  } catch (err) {
-    $("authMsg").textContent = {
-      "auth/email-already-in-use": "That name is already registered.",
-      "auth/invalid-credential": "Wrong name or password.",
-      "auth/too-many-requests": "Too many attempts. Wait a few minutes.",
-      "auth/operation-not-allowed": "Enable Email/Password sign-in in the Firebase console.",
-      "auth/weak-password": "Use a password with at least 6 characters."
-    }[err.code] || "Could not sign in: " + err.message;
+$("loginForm").onsubmit = async e => {
+  e.preventDefault(); $("loginMsg").textContent = "";
+  try { await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $("pass").value); $("loginForm").reset(); }
+  catch (err) {
+    $("loginMsg").textContent = err.code === "auth/invalid-credential" ? "Wrong admin password."
+      : err.code === "auth/too-many-requests" ? "Too many attempts. Wait a few minutes." : err.message;
   }
-  $("authSubmit").disabled = false;
 };
+$("logoutBtn").onclick = () => { closeAll(); signOut(auth); };
 
 onAuthStateChanged(auth, user => {
-  unsubs.forEach(u => u()); unsubs = [];
-  uid = user?.uid || null; stats = {}; userName = ""; cfg = { ...DEFAULTS };
-  $("authView").classList.toggle("hidden", !!user);
-  $("dashView").classList.toggle("hidden", !user);
+  unsubs.forEach(u => u()); unsubs = []; clearInterval(timer); closeAll();
+  users = {}; stats = {}; liveData = {};
+  $("loginView").classList.toggle("hidden", !!user);
+  $("panel").classList.toggle("hidden", !user);
   $("logoutBtn").classList.toggle("hidden", !user);
-  $("who").textContent = "";
-  setSound(false); setPreview(false);
   if (!user) return;
-  applySettings();
-  const fail = err => $("camMsg").textContent = "Database error: " + err.message + " (check your database rules).";
-  unsubs.push(onValue(ref(db, `users/${uid}`), s => {
-    const v = s.val() || {};
-    userName = v.name || "Student"; $("who").textContent = "Signed in as " + userName;
-    cfg = { ...DEFAULTS, ...v.settings }; applySettings();
-  }, fail));
-  unsubs.push(onValue(ref(db, `stats/${uid}`), s => { stats = s.val() || {}; renderToday(); renderAnalytics(); }, fail));
+  const fail = () => {
+    $("loginMsg").textContent = `Access denied by the database rules. Put this UID in place of ADMIN_UID: ${user.uid}`;
+    $("loginView").classList.remove("hidden"); $("panel").classList.add("hidden");
+  };
+  unsubs.push(onValue(ref(db, ".info/serverTimeOffset"), s => clockOffset = s.val() || 0));
+  unsubs.push(onValue(ref(db, "users"), s => { users = s.val() || {}; renderStudents(); renderSummary(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, "stats"), s => { stats = s.val() || {}; renderSummary(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, "live"), s => { liveData = s.val() || {}; renderLive(); }, fail));
+  timer = setInterval(renderLive, 5000);   // drops stale students and retries failed video
 });
 
-$("logoutBtn").onclick = async () => { stopSession(); await signOut(auth); };
-
-/* ---------- settings ---------- */
-function applySettings(){
-  $("tSleep").checked = cfg.sleep; $("tPhone").checked = cfg.phone; $("tDistract").checked = cfg.distract; $("tAuto").checked = cfg.autoStop;
-  $("rEye").value = cfg.eye; $("rDroop").value = cfg.droop; $("rYaw").value = cfg.yaw; $("rVol").value = cfg.vol;
-  $("vEye").textContent = cfg.eye; $("vDroop").textContent = cfg.droop; $("vYaw").textContent = cfg.yaw; $("vVol").textContent = cfg.vol;
-}
-function saveSetting(k, v){ cfg[k] = v; applySettings(); if (uid) set(ref(db, `users/${uid}/settings/${k}`), v); }
-for (const [id, k, type] of [["tSleep","sleep","sleeping"],["tPhone","phone","phone"],["tDistract","distract","distracted"],["tAuto","autoStop"]]) {
-  $(id).onchange = e => {
-    saveSetting(k, e.target.checked);
-    if (!e.target.checked && type) { delete timers[type]; if (alarmType === type) stopAlarm(); showAlert(null); }
-  };
-}
-for (const [id, k] of [["rEye","eye"],["rDroop","droop"],["rYaw","yaw"],["rVol","vol"]]) {
-  $(id).oninput = e => { cfg[k] = +e.target.value; applySettings(); };
-  $(id).onchange = e => saveSetting(k, +e.target.value);
-}
-
-/* ---------- alarm (Web Audio) ---------- */
-let audioCtx = null, alarmNodes = null, alarmType = null, alarmText = "", timers = {};
-function ensureAudio(){
-  audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === "suspended") audioCtx.resume();
-}
-let soundOn = false;          // muted at every login
-function startAlarm(type, text){
-  stopAlarm(); alarmType = type; alarmText = text;
-  $("alarmText").textContent = "⚠️ " + text;
-  $("alarmStop").textContent = soundOn ? "Stop Alarm" : "Dismiss";
-  $("alarmBar").classList.remove("hidden");
-  if (soundOn || type === "test") startSound();
-}
-function startSound(){
-  ensureAudio(); stopSound();
-  const osc = audioCtx.createOscillator(), lfo = audioCtx.createOscillator();
-  const gain = audioCtx.createGain(), pitchDepth = audioCtx.createGain(), volDepth = audioCtx.createGain();
-  const vol = cfg.vol / 100 * 0.4;
-  osc.type = "square"; osc.frequency.value = 880; lfo.type = "square"; lfo.frequency.value = 3;
-  pitchDepth.gain.value = 220; volDepth.gain.value = vol/2; gain.gain.value = vol/2;
-  lfo.connect(pitchDepth).connect(osc.frequency);
-  lfo.connect(volDepth).connect(gain.gain);
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start(); lfo.start();
-  alarmNodes = [osc, lfo, gain];
-}
-function stopSound(){
-  if (alarmNodes) { alarmNodes[0].stop(); alarmNodes[1].stop(); alarmNodes[2].disconnect(); alarmNodes = null; }
-}
-function stopAlarm(){
-  stopSound();
-  alarmType = null; $("alarmBar").classList.add("hidden");
-}
-function setSound(on){
-  soundOn = on; $("tSound").checked = on; $("soundLabel").textContent = on ? "ON" : "OFF";
-  if (!alarmType || alarmType === "test") return;
-  if (on) startSound(); else stopSound();
-  $("alarmStop").textContent = on ? "Stop Alarm" : "Dismiss";
-}
-$("tSound").onchange = e => { ensureAudio(); setSound(e.target.checked); };
-function resetAlarm(){ stopAlarm(); timers = {}; showAlert(null); }
-$("alarmStop").onclick = $("resetBtn").onclick = resetAlarm;
-$("testBtn").onclick = () => { startAlarm("test", "Test alarm"); setTimeout(() => { if (alarmType === "test") stopAlarm(); }, 2000); };
-
-/* ---------- AI models ---------- */
-let faceModel, objectModel, modelsPromise = null;
-function loadModels(){
-  modelsPromise ||= (async () => {
-    const vision = await import(CDN + "/vision_bundle.mjs");
-    const files = await vision.FilesetResolver.forVisionTasks(CDN + "/wasm");
-    const create = async (Task, path, extra) => {
-      const make = delegate => Task.createFromOptions(files, { baseOptions:{ modelAssetPath:path, delegate }, runningMode:"VIDEO", ...extra });
-      try { return await make("GPU"); } catch { return await make("CPU"); }
-    };
-    faceModel = await create(vision.FaceLandmarker, FACE_MODEL, { numFaces:1, outputFaceBlendshapes:true, outputFacialTransformationMatrixes:true });
-    objectModel = await create(vision.ObjectDetector, OBJECT_MODEL, { scoreThreshold:0.4, categoryAllowlist:["cell phone"] });
-  })().catch(err => { modelsPromise = null; throw err; });
-  return modelsPromise;
-}
-
-/* ---------- session ---------- */
-const video = $("video"), canvas = $("overlayCanvas");
-let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0, wakeLock = null;
-async function requestWakeLock(){
-  try { wakeLock = await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => wakeLock = null); }
-  catch { wakeLock = null; }   // best-effort: not every browser/device supports this
-}
-async function releaseWakeLock(){ const w = wakeLock; wakeLock = null; try { await w?.release(); } catch {} }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionId && !wakeLock) requestWakeLock(); });
-let base = null, calSamples = [], pose = null, drooped = false, state = "idle";
-let lastTick = 0, lastObject = 0, lastPhone = -1e9, phoneBoxes = [], lastFlush = 0, lastBeat = 0, lastSent = "";
-let pending = {};           // seconds not yet written: { "YYYY-MM-DD": { study, sleep, phone, away, alerts } }
-let sessionUnsubs = [];
-const peers = new Map();
-
-$("camBtn").onclick = () => (stream || starting) ? stopSession() : startSession();
-$("calBtn").onclick = () => { if (pose) base = { ...pose }; };
-
-async function startSession(){
-  const mine = ++token; starting = true; ensureAudio();
-  $("camMsg").textContent = ""; $("camBtn").textContent = "Cancel"; setBadge("Loading AI models…", "");
-  try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
-    await loadModels();
-    if (mine !== token) return;
-    const s = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:15}, facingMode:"user" }, audio:false });
-    if (mine !== token) return s.getTracks().forEach(t => t.stop());
-    stream = s; video.srcObject = s; await video.play();
-    if (mine !== token) return;
-    await remove(ref(db, `signals/${uid}`));   // clear leftovers from an earlier session
-    if (mine !== token) return;
-    s.getVideoTracks()[0].onended = () => { stopSession(); $("camMsg").textContent = "The camera was disconnected."; };
-  } catch (err) {
-    if (mine !== token) return;
-    stopSession();
-    $("camMsg").textContent = err.name === "NotAllowedError" ? "Camera permission was denied. Allow it and try again."
-      : err.name === "NotFoundError" ? "No camera was found." : "Could not start: " + err.message;
-    return;
-  }
-  starting = false;
-  sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2,8);
-  sessionStart = Date.now(); timers = {}; base = null; calSamples = []; pose = null; drooped = false;
-  lastPhone = -1e9; phoneBoxes = []; lastSent = ""; state = "idle";
-  lastTick = lastFlush = performance.now(); lastBeat = 0;
-  startStreaming(); requestWakeLock();
-  $("camBtn").textContent = "Stop Session"; $("calBtn").disabled = false;
-  // A worker timer keeps detection and time logging running in background tabs.
-  const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),150)"], { type:"text/javascript" }));
-  ticker = new Worker(url); URL.revokeObjectURL(url);
-  ticker.onmessage = tick;
-}
-
-function stopSession(){
-  token++; starting = false;
-  ticker?.terminate(); ticker = null;
-  releaseWakeLock();
-  flush();
-  if (sessionId) stopStreaming();
-  sessionId = null;
-  stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
-  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-  resetAlarm(); state = "idle";
-  $("camBtn").textContent = "Start Session"; $("calBtn").disabled = true; $("sessionClock").textContent = "";
-  setBadge("Camera off", ""); $("detail").textContent = "Starting a session streams your camera live to the administrator.";
-}
-
-/* ---------- time logging ---------- */
-function addTime(field, amount){
-  const day = pending[dayKey()] ||= {};
-  day[field] = (day[field] || 0) + amount;
-}
-function flush(){
-  if (!uid) return;
-  const changes = {};
-  for (const [day, values] of Object.entries(pending)) {
-    for (const [field, amount] of Object.entries(values)) changes[`${day}/${field}`] = increment(Math.round(amount*100)/100);
-    changes[`${day}/updatedAt`] = serverTimestamp();
-  }
-  pending = {};
-  if (Object.keys(changes).length) update(ref(db, `stats/${uid}`), changes).catch(err => $("camMsg").textContent = "Could not save time: " + err.message);
-}
-function renderToday(){
-  const saved = stats[dayKey()] || {}, extra = pending[dayKey()] || {};
-  for (const [id, f] of [["sStudy","study"],["sSleep","sleep"],["sPhone","phone"],["sAway","away"]]) $(id).textContent = dur((saved[f] || 0) + (extra[f] || 0));
-}
-
-/* ---------- detection ---------- */
-function analyseFace(res){
-  if (!res.faceLandmarks?.length) return null;
-  const b = {};
-  for (const c of res.faceBlendshapes?.[0]?.categories || []) b[c.categoryName] = c.score;
-  const m = res.facialTransformationMatrixes?.[0]?.data;
-  let yaw = 0, pitch = 0;
-  if (m) { // column-major 4x4: third column is the direction the face points
-    yaw = Math.atan2(m[8], m[10]) * 180/Math.PI;
-    pitch = Math.atan2(-m[9], Math.hypot(m[8], m[10])) * 180/Math.PI; // positive = head down
-  }
-  return { yaw, pitch,
-    blink: ((b.eyeBlinkLeft || 0) + (b.eyeBlinkRight || 0)) / 2,
-    lookDown: ((b.eyeLookDownLeft || 0) + (b.eyeLookDownRight || 0)) / 2 };
-}
-
-function tick(){
-  if (!stream || !sessionId || video.readyState < 2) return;
-  const now = performance.now(), dt = Math.min(now - lastTick, 1500) / 1000;
-  lastTick = now;
-  let face;
-  try {
-    face = analyseFace(faceModel.detectForVideo(video, now));
-    if (cfg.phone && now - lastObject > 300) {
-      lastObject = now;
-      const found = objectModel.detectForVideo(video, now + 0.1).detections || [];
-      phoneBoxes = found.filter(d => d.categories.some(c => c.categoryName === "cell phone")).map(d => d.boundingBox);
-      if (phoneBoxes.length) lastPhone = now;
+/* ---------- live grid ---------- */
+function renderLive(){
+  const active = Object.entries(liveData).filter(([, v]) => v.sessionId && Date.now() + clockOffset - v.updatedAt < 20000);
+  const ids = new Set(active.map(([id]) => id));
+  for (const id of [...tiles.keys()]) if (!ids.has(id)) closeTile(id);
+  for (const [id, v] of active) {
+    let t = tiles.get(id);
+    if (!t) {
+      const el = document.createElement("div");
+      el.innerHTML = '<video autoplay muted playsinline controls></video><b></b> <span class="badge"></span><div class="mute"></div>';
+      $("liveGrid").appendChild(el);
+      t = { el, video: el.querySelector("video"), pc: null, unsubs: [] };
+      tiles.set(id, t);
     }
-  } catch (err) { $("camMsg").textContent = "Detection error: " + err.message; return; }
-
-  let closed = false, droop = false, away = false;
-  if (face) {
-    pose = { yaw: face.yaw, pitch: face.pitch };
-    if (!base && face.blink < 0.4 && Math.abs(face.yaw) < 25 && Math.abs(face.pitch) < 25) {
-      calSamples.push(pose);
-      if (calSamples.length >= 12) base = { yaw: calSamples.reduce((a,p) => a+p.yaw, 0)/12, pitch: calSamples.reduce((a,p) => a+p.pitch, 0)/12 };
-    }
-    const ref0 = base || { yaw:0, pitch:0 }, dy = face.yaw - ref0.yaw, dp = face.pitch - ref0.pitch;
-    closed = face.blink > cfg.eye + (face.lookDown > 0.4 ? 0.12 : 0); // eyelids lower when reading
-    droop = dp > cfg.droop;
-    away = Math.abs(dy) > cfg.yaw || dp < -25;
-    drooped = droop;
+    const red = v.alarm || v.state === "sleeping" || v.state === "phone" || v.state === "distracted";
+    t.el.className = "tile" + (red ? " red" : "");
+    t.el.querySelector("b").textContent = v.name || users[id]?.name || "Student";
+    const badge = t.el.querySelector(".badge");
+    badge.textContent = (v.alarm ? "Alarm: " : "") + (LABEL[v.state] || v.state);
+    badge.className = "badge " + (red ? "red" : v.state === "focused" ? "green" : "");
+    const state = t.pc?.connectionState;
+    const stuck = t.pc && state !== "connected" && Date.now() - t.started > 15000;
+    if (t.sessionId !== v.sessionId || state === "failed" || stuck) connect(id, t, v.sessionId);
+    t.el.querySelector(".mute").textContent = state === "connected" ? "Live video"
+      : t.attempts > 1 ? "Video not connecting (this network may need a TURN server). Status is still live." : "Connecting video…";
   }
-  const flags = {
-    phone: cfg.phone && now - lastPhone < 900,
-    sleeping: cfg.sleep && (face ? closed || droop : drooped),
-    distracted: cfg.distract && (face ? away : !(cfg.sleep && drooped))
-  };
-  state = flags.phone ? "phone" : flags.sleeping ? "sleeping" : flags.distracted ? "distracted" : face ? "focused" : "idle";
-  if (state !== "idle") addTime(FIELD[state], dt);
-
-  let longest = 0;
-  for (const type of ["phone","sleeping","distracted"]) {
-    let t = timers[type];
-    if (flags[type]) {
-      t ||= timers[type] = { since: now, seen: now, fired: false };
-      t.seen = now;
-      longest = Math.max(longest, now - t.since);
-      if (now - t.since > ALARM_AFTER && !t.fired) {
-        t.fired = true; addTime("alerts", 1);
-        if (!alarmType || alarmType === "test") startAlarm(type, LABEL[type] + " detected!");
-      }
-    } else if (t && now - t.seen > GRACE) delete timers[type];
-  }
-  if ((cfg.autoStop || !soundOn) && alarmType && alarmType !== "test" && state === "focused" && !Object.keys(timers).length) stopAlarm();
-
-  const alarming = !!alarmType && alarmType !== "test";
-  // Wait a moment before showing the banner so that blinks do not flash it.
-  const current = timers[state] && now - timers[state].since > ALERT_SHOW_AFTER ? state : null;
-  showAlert(current || (alarming ? alarmType : null));
-  if (alarming) setBadge("ALARM: " + LABEL[alarmType], "red");
-  else if (state === "focused") setBadge("Studying", "green");
-  else if (state === "idle") setBadge(LABEL.idle, "");
-  else setBadge(`${LABEL[state]} ${(longest/1000).toFixed(1)}s`, "amber");
-
-  $("detail").textContent = face
-    ? `Face found · eyes ${closed ? "closed" : "open"} · head yaw ${face.yaw.toFixed(0)}°, pitch ${face.pitch.toFixed(0)}°${base ? "" : " · calibrating, look at your screen"}`
-    : "No face in view.";
-  $("sessionClock").textContent = "· session running " + dur((Date.now() - sessionStart)/1000);
-  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-  const g = canvas.getContext("2d");
-  g.strokeStyle = "#ef4444"; g.lineWidth = 4;
-  if (flags.phone) for (const b of phoneBoxes) g.strokeRect(b.originX, b.originY, b.width, b.height);
-  renderToday();
-
-  if (now - lastFlush > 5000) { lastFlush = now; flush(); }
-  const signature = state + alarming;
-  if (signature !== lastSent || now - lastBeat > 3000) { lastSent = signature; lastBeat = now; publishStatus(); }
+  $("noLive").classList.toggle("hidden", active.length > 0);
+  $("liveCount").textContent = active.length ? `(${active.length} active)` : "";
 }
-function setBadge(text, color){ const b = $("badge"); b.textContent = text; b.className = "badge " + color; }
-
-/* ---------- clock display ---------- */
-function showAlert(type){
-  $("stage").classList.toggle("alert", !!type);
-  $("banner").classList.toggle("hidden", !type);
-  if (type && $("bannerReason").textContent !== REASON[type]) $("bannerReason").textContent = REASON[type];
+function disconnect(t){
+  t.unsubs.forEach(u => u()); t.unsubs = [];
+  t.pc?.close(); t.pc = null; t.video.srcObject = null;
+  if (t.path) remove(ref(db, t.path)).catch(() => {});
+  t.path = null;
 }
-function makeFlip(card){
-  const parts = ["half top","half bottom","flap top","flap bottom"].map(cls => {
-    const el = document.createElement("div"); el.className = cls; el.appendChild(document.createElement("span"));
-    card.appendChild(el); return el.firstChild;
-  });
-  const [top, bottom, flapTop, flapBottom] = parts;
-  let shown = null, done = null;
-  return value => {
-    if (value === shown) return;
-    const old = shown ?? value; shown = value;
-    clearTimeout(done); card.classList.remove("go");
-    top.textContent = flapBottom.textContent = value;
-    bottom.textContent = flapTop.textContent = old;
-    if (old === value) return;
-    void card.offsetWidth;    // restart the animation
-    card.classList.add("go");
-    done = setTimeout(() => { bottom.textContent = value; card.classList.remove("go"); }, 520);
-  };
-}
-const flipHour = makeFlip($("hourCard")), flipMin = makeFlip($("minCard"));
-function updateClock(){
-  const d = new Date();
-  flipHour(pad(d.getHours() % 12 || 12)); flipMin(pad(d.getMinutes()));
-  $("cSec").textContent = pad(d.getSeconds());
-  $("cAmPm").textContent = d.getHours() < 12 ? "AM" : "PM";
-  $("cDate").textContent = d.toLocaleDateString("en-US", { month:"short", day:"numeric" });
-  $("cDay").textContent = d.toLocaleDateString("en-US", { weekday:"long" });
-}
-updateClock(); setInterval(updateClock, 250);
-
-function setPreview(show){
-  $("camWrap").classList.toggle("show", show);
-  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
-  $("previewBtn").setAttribute("aria-pressed", show);
-}
-$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
-
-function toggleFullscreen(){
-  if (document.fullscreenElement) document.exitFullscreen();
-  else $("stage").requestFullscreen?.().catch(() => $("camMsg").textContent = "Fullscreen is not available on this device.");
-}
-$("fsBtn").onclick = toggleFullscreen;
-document.addEventListener("fullscreenchange", () => $("fsBtn").textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen Clock");
-
-/* ---------- snowfall ---------- */
-{
-  const snow = $("snow"), g = snow.getContext("2d");
-  let w = 0, h = 0, flakes = [], last = 0;
-  const flake = y => ({ x: Math.random()*w, y, r: Math.random()*1.8 + 0.7, v: Math.random()*22 + 12, p: Math.random()*6.28, a: Math.random()*0.35 + 0.2 });
-  function resize(){
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    w = innerWidth; h = innerHeight; snow.width = w*dpr; snow.height = h*dpr; g.setTransform(dpr,0,0,dpr,0,0);
-    flakes = Array.from({ length: Math.min(120, Math.round(w/12)) }, () => flake(Math.random()*h));
-  }
-  function frame(t){
-    const dt = Math.min((t - last)/1000, 0.05); last = t;
-    g.clearRect(0, 0, w, h); g.fillStyle = "#dbe6ff";
-    flakes.forEach((f, i) => {
-      f.y += f.v*dt; f.x += Math.sin(t/1800 + f.p)*8*dt;
-      if (f.y > h + 4) flakes[i] = flake(-4);
-      g.globalAlpha = f.a; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.29); g.fill();
-    });
-    requestAnimationFrame(frame);
-  }
-  addEventListener("resize", resize); resize();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(frame);
-}
-
-/* ---------- live streaming (WebRTC, Firebase for signalling) ---------- */
-function publishStatus(){
-  if (!sessionId) return;
-  set(ref(db, `live/${uid}`), { name: userName, state, alarm: !!alarmType && alarmType !== "test", sessionId, updatedAt: serverTimestamp() })
-    .catch(err => $("camMsg").textContent = "Live status failed: " + err.message);
-}
-function startStreaming(){
-  $("liveDot").classList.remove("hidden");
-  sessionUnsubs.push(onValue(ref(db, ".info/connected"), s => {
-    if (!s.val()) return;
-    onDisconnect(ref(db, `live/${uid}`)).remove();
-    onDisconnect(ref(db, `signals/${uid}`)).remove();
-    publishStatus();
-  }));
-  const signals = ref(db, `signals/${uid}`);
-  sessionUnsubs.push(onChildAdded(signals, s => { if (s.val()?.sessionId === sessionId) connectViewer(s.key); }));
-  sessionUnsubs.push(onChildRemoved(signals, s => closePeer(s.key)));
-}
-async function connectViewer(viewerId){
-  closePeer(viewerId);
-  const pc = new RTCPeerConnection(RTC_CONFIG), path = `signals/${uid}/${viewerId}`;
-  const peer = { pc, unsubs: [] }, queued = [];
-  peers.set(viewerId, peer);
-  stream.getTracks().forEach(t => pc.addTrack(t, stream));
-  pc.onicecandidate = e => { if (e.candidate && peers.get(viewerId) === peer) push(ref(db, `${path}/studentIce`), e.candidate.toJSON()); };
-  peer.unsubs.push(onValue(ref(db, `${path}/answer`), async s => {
-    if (!s.val() || pc.signalingState !== "have-local-offer") return;
+function connect(uid, t, sessionId){
+  t.attempts = t.sessionId === sessionId ? (t.attempts || 0) + 1 : 1;
+  disconnect(t);
+  t.sessionId = sessionId; t.started = Date.now();
+  const viewerId = push(ref(db, `signals/${uid}`)).key;
+  const path = t.path = `signals/${uid}/${viewerId}`;
+  const pc = t.pc = new RTCPeerConnection(RTC_CONFIG), queued = [];
+  pc.ontrack = e => { t.video.srcObject = e.streams[0]; t.video.play().catch(() => {}); };
+  pc.onicecandidate = e => { if (e.candidate && t.pc === pc) push(ref(db, `${path}/adminIce`), e.candidate.toJSON()); };
+  pc.onconnectionstatechange = () => { if (t.pc === pc && pc.connectionState === "connected") renderLive(); };
+  t.unsubs.push(onValue(ref(db, `${path}/offer`), async s => {
+    if (!s.val() || pc.signalingState !== "stable" || pc.remoteDescription) return;
     await pc.setRemoteDescription(s.val());
     queued.splice(0).forEach(c => pc.addIceCandidate(c).catch(() => {}));
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (t.pc === pc) await set(ref(db, `${path}/answer`), { type: pc.localDescription.type, sdp: pc.localDescription.sdp });
   }));
-  peer.unsubs.push(onChildAdded(ref(db, `${path}/adminIce`), s => {
+  t.unsubs.push(onChildAdded(ref(db, `${path}/studentIce`), s => {
     if (pc.remoteDescription) pc.addIceCandidate(s.val()).catch(() => {}); else queued.push(s.val());
   }));
-  await pc.setLocalDescription(await pc.createOffer());
-  if (peers.get(viewerId) === peer) await set(ref(db, `${path}/offer`), { type: pc.localDescription.type, sdp: pc.localDescription.sdp });
+  onDisconnect(ref(db, path)).remove();
+  set(ref(db, `${path}/sessionId`), sessionId);
 }
-function closePeer(id){
-  const p = peers.get(id);
-  if (!p) return;
-  peers.delete(id); p.unsubs.forEach(u => u()); p.pc.close();
-}
-function stopStreaming(){
-  sessionUnsubs.forEach(u => u()); sessionUnsubs = [];
-  [...peers.keys()].forEach(closePeer);
-  $("liveDot").classList.add("hidden");
-  if (uid) { remove(ref(db, `live/${uid}`)); remove(ref(db, `signals/${uid}`)); }
-}
-addEventListener("pagehide", () => { if (stream || starting) stopSession(); });
+function closeTile(id){ const t = tiles.get(id); if (!t) return; disconnect(t); t.el.remove(); tiles.delete(id); }
+function closeAll(){ [...tiles.keys()].forEach(closeTile); }
+addEventListener("pagehide", closeAll);
 
-/* ---------- analytics ---------- */
+/* ---------- students and summary ---------- */
+function renderStudents(){
+  const sel = $("studentSel"), keep = sel.value;
+  const list = Object.entries(users).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
+  sel.innerHTML = list.map(([id, u]) => `<option value="${esc(id)}">${esc(u.name || "Unnamed")}</option>`).join("") || '<option value="">No students yet</option>';
+  if (users[keep]) sel.value = keep;
+}
+let summaryChart = null;
+function renderSummary(){
+  const range = $("rangeSel").value, today = dayKey();
+  const prefix = { day: today, month: today.slice(0,7), year: today.slice(0,4), all: "" }[range];
+  const rows = Object.entries(users).map(([id, u]) => {
+    let study = 0, distraction = 0;
+    for (const [day, v] of Object.entries(stats[id] || {})) if (day.startsWith(prefix)) { study += v.study || 0; distraction += (v.sleep || 0) + (v.phone || 0) + (v.away || 0); }
+    return { name: u.name || "Unnamed", study, distraction };
+  }).sort((a, b) => b.study - a.study);
+  $("summaryTable").innerHTML = `<table><tr><th>Student</th><th>Study</th><th>Distraction</th></tr>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${dur(r.study)}</td><td>${dur(r.distraction)}</td></tr>`).join("")}</table>`;
+  if (!window.Chart) return;
+  $("summaryBox").style.height = Math.max(180, rows.length * 34 + 70) + "px";
+  const data = { labels: rows.map(r => r.name), datasets: [{ label: "Study hours", data: rows.map(r => +(r.study/3600).toFixed(3)), backgroundColor: "#338ced", borderRadius: 4, maxBarThickness: 22 }] };
+  if (summaryChart) { summaryChart.data = data; summaryChart.update(); return; }
+  summaryChart = new Chart($("summaryChart"), { type:"bar", data, options:{
+    indexAxis:"y", responsive:true, maintainAspectRatio:false, animation:false,
+    scales:{
+      x:{ beginAtZero:true, ticks:{ color:"#8f9ab8" }, grid:{ color:"#26304d" }, title:{ display:true, text:"Study hours", color:"#8f9ab8" } },
+      y:{ ticks:{ color:"#e8ecf8" }, grid:{ display:false } }
+    },
+    plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => "Study: " + dur(c.parsed.x * 3600) } } }
+  }});
+}
+$("rangeSel").onchange = renderSummary;
+
+/* ---------- per-student analytics ---------- */
 let view = "daily", lineMode = false, compareChart = null, breakChart = null;
 const NOTE = { daily:"Last 14 days, in minutes", monthly:"Last 12 months, in hours", yearly:"Last 5 years, in hours" };
-function buckets(){
+function buckets(days){
   const now = new Date(), list = [];
   const count = { daily:14, monthly:12, yearly:5 }[view];
   for (let i = count - 1; i >= 0; i--) {
@@ -723,8 +293,8 @@ function buckets(){
     if (view === "daily") { d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); key = dayKey(d); label = d.toLocaleDateString(undefined, { month:"short", day:"numeric" }); }
     else if (view === "monthly") { d = new Date(now.getFullYear(), now.getMonth() - i, 1); key = dayKey(d).slice(0,7); label = d.toLocaleDateString(undefined, { month:"short", year:"2-digit" }); }
     else { key = label = String(now.getFullYear() - i); }
-    const sum = { key, label, study:0, sleep:0, phone:0, away:0, alerts:0 };
-    for (const [day, v] of Object.entries(stats)) if (day.startsWith(key)) for (const f of ["study","sleep","phone","away","alerts"]) sum[f] += v[f] || 0;
+    const sum = { label, study:0, sleep:0, phone:0, away:0, alerts:0 };
+    for (const [day, v] of Object.entries(days)) if (day.startsWith(key)) for (const f of ["study","sleep","phone","away","alerts"]) sum[f] += v[f] || 0;
     sum.distraction = sum.sleep + sum.phone + sum.away;
     list.push(sum);
   }
@@ -745,7 +315,7 @@ function chartOptions(unit, stacked){
 }
 function renderAnalytics(){
   if (!window.Chart) return $("rangeNote").textContent = "Charts could not load. Check your connection and refresh.";
-  const data = buckets(), unit = view === "daily" ? "Minutes" : "Hours", div = view === "daily" ? 60 : 3600;
+  const data = buckets(stats[$("studentSel").value] || {}), unit = view === "daily" ? "Minutes" : "Hours", div = view === "daily" ? 60 : 3600;
   const labels = data.map(d => d.label);
   const series = (label, f, color) => ({ label, data: data.map(d => +(d[f]/div).toFixed(3)), backgroundColor: color, borderColor: color, borderWidth: lineMode ? 2 : 0, borderRadius: 4, pointRadius: 4 });
   const compare = [series("Study time","study","#338ced"), series("Distraction time","distraction","#e76624")];
@@ -762,6 +332,7 @@ function renderAnalytics(){
   $("dataTable").innerHTML = `<table><tr><th>Period</th><th>Study</th><th>Distraction</th><th>Sleeping</th><th>Phone</th><th>Away</th><th>Alerts</th></tr>${
     data.slice().reverse().map(d => `<tr><td>${d.label}</td>${["study","distraction","sleep","phone","away"].map(f => `<td>${dur(d[f])}</td>`).join("")}<td>${Math.round(d.alerts)}</td></tr>`).join("")}</table>`;
 }
+$("studentSel").onchange = renderAnalytics;
 $("tabs").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;
