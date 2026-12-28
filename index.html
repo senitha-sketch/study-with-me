@@ -160,7 +160,7 @@
     <h2 id="authTitle">Student Login</h2>
     <form id="authForm">
       <input type="email" id="email" placeholder="Email address" autocomplete="email" required>
-      <input type="text" id="name" placeholder="Student Name" autocomplete="username" maxlength="40" class="hidden" required>
+      <input type="text" id="name" placeholder="Student Name" autocomplete="username" maxlength="40" class="hidden">
       <input type="password" id="pass" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required>
       <label class="terms hidden" id="termsWrap">
         <input type="checkbox" id="termsCheck">
@@ -178,13 +178,13 @@
   <section id="ttGate" class="card tt-gate hidden">
     <h2>Scan Today's Timetable</h2>
     <p class="mute">Fit the whole timetable in the frame, then capture it. The photo is saved only in this browser.</p>
-    <video id="ttVideo" class="tt-video" autoplay muted playsinline></video>
+    <video id="ttVideo" class="tt-video hidden" autoplay muted playsinline></video>
     <canvas id="ttCanvas" class="hidden"></canvas>
     <div class="msg" id="ttMsg" role="alert"></div>
     <div class="row">
-      <button type="button" id="ttCaptureBtn" disabled>Capture Timetable</button>
+      <button type="button" id="ttStartCamBtn">Take a Photo</button>
+      <button type="button" class="hidden" id="ttCaptureBtn">Capture Timetable</button>
       <button type="button" class="ghost hidden" id="ttSavedBtn">Use saved photo</button>
-      <button type="button" class="ghost hidden" id="ttRetryBtn">Try camera again</button>
     </div>
   </section>
 
@@ -428,6 +428,7 @@ $("authSwitch").onclick = () => {
 };
 $("authForm").onsubmit = async e => {
   e.preventDefault();
+  $("name").required = registerMode;
   const email = $("email").value.trim(), name = $("name").value.trim().replace(/\s+/g, " "), pass = $("pass").value;
   if (registerMode && !name) return $("authMsg").textContent = "Enter your name.";
   if (registerMode && !$("termsCheck").checked) {
@@ -493,7 +494,10 @@ function stopTtCamera(){
   ttToken++;                       // cancels a camera request that is still pending
   ttStream?.getTracks().forEach(t => t.stop());
   ttStream = null; ttVideo.srcObject = null;
-  $("ttCaptureBtn").disabled = true;
+  ttVideo.classList.add("hidden");
+  $("ttCaptureBtn").classList.add("hidden");
+  $("ttStartCamBtn").classList.remove("hidden");
+  $("ttStartCamBtn").disabled = false;
 }
 function closeTtGate(){
   stopTtCamera();
@@ -503,18 +507,18 @@ function openTtGate(){
   $("dashView").classList.add("hidden");
   $("ttGate").classList.remove("hidden");
   $("ttSavedBtn").classList.toggle("hidden", !(readSavedTimetable() || ttPhoto));
+  $("ttMsg").textContent = "";
   window.scrollTo(0, 0);
-  startTtCamera();
 }
 function ttError(text){
   stopTtCamera();
   $("ttMsg").textContent = text;
-  $("ttRetryBtn").classList.remove("hidden");
 }
 async function startTtCamera(){
   stopTtCamera();
   const mine = ttToken;
-  $("ttMsg").textContent = ""; $("ttRetryBtn").classList.add("hidden");
+  $("ttMsg").textContent = "";
+  $("ttStartCamBtn").disabled = true;    // no double requests while the permission prompt is open
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
@@ -523,7 +527,9 @@ async function startTtCamera(){
     s.getVideoTracks()[0].onended = () => ttError("The camera was disconnected.");
     await ttVideo.play();
     if (mine !== ttToken) return;
-    $("ttCaptureBtn").disabled = false;
+    ttVideo.classList.remove("hidden");
+    $("ttStartCamBtn").classList.add("hidden");
+    $("ttCaptureBtn").classList.remove("hidden");
   } catch (err) {
     if (mine !== ttToken) return;
     ttError(err.name === "NotAllowedError" ? "Camera permission was denied. Allow camera access in your browser settings, then try again."
@@ -553,13 +559,12 @@ $("ttSavedBtn").onclick = () => {
   const photo = readSavedTimetable() || ttPhoto;
   if (photo) showDashboard(photo);
 };
-$("ttRetryBtn").onclick = startTtCamera;
+$("ttStartCamBtn").onclick = startTtCamera;
 $("ttRetakeBtn").onclick = () => {
   if (stream || starting) stopSession();   // free the study camera first
   openTtGate();
 };
 addEventListener("pagehide", stopTtCamera);
-addEventListener("pageshow", e => { if (e.persisted && uid && !$("ttGate").classList.contains("hidden")) startTtCamera(); });
 
 /* ---------- settings ---------- */
 function applySettings(){
