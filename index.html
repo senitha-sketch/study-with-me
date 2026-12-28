@@ -177,7 +177,7 @@
 
   <section id="ttGate" class="card tt-gate hidden">
     <h2>Scan Today's Timetable</h2>
-    <p class="mute">Fit the whole timetable in the frame, then capture it. The photo is saved only in this browser.</p>
+    <p class="mute">Fit the whole timetable in the frame, then capture it. The photo is saved only in this browser. After this step, your study camera turns on and your admin can see it live.</p>
     <video id="ttVideo" class="tt-video hidden" autoplay muted playsinline></video>
     <canvas id="ttCanvas" class="hidden"></canvas>
     <div class="msg" id="ttMsg" role="alert"></div>
@@ -653,13 +653,14 @@ const video = $("video"), canvas = $("overlayCanvas");
 let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0, wakeLock = null;
 let sessionActive = false;                 // tracking, warnings and alarms run only while this is true
 let cameraPromise = null, camToken = 0;    // the camera can be on without a session
-const READY_TEXT = "Camera is on and ready. Nothing is tracked or shared until you click Start Session.";
+const READY_TEXT = "Your camera is on and your admin can see it live. Tracking and alerts start when you click Start Session.";
+let heartbeat = null;                      // keeps live/{uid} fresh while the camera is on
 async function requestWakeLock(){
   try { wakeLock = await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => wakeLock = null); }
   catch { wakeLock = null; }   // best-effort: not every browser/device supports this
 }
 async function releaseWakeLock(){ const w = wakeLock; wakeLock = null; try { await w?.release(); } catch {} }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionId && !wakeLock) requestWakeLock(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sessionActive && !wakeLock) requestWakeLock(); });
 let base = null, calSamples = [], pose = null, drooped = false, state = "idle";
 let lastTick = 0, lastObject = 0, lastPhone = -1e9, phoneBoxes = [], lastFlush = 0, lastBeat = 0, lastSent = "";
 let pending = {};           // seconds not yet written: { "YYYY-MM-DD": { study, sleep, phone, away, alerts } }
@@ -687,6 +688,7 @@ async function openCamera(){
     if (mine !== camToken) return false;
     s.getVideoTracks()[0].onended = () => { stopCamera(); $("camMsg").textContent = "The camera was disconnected."; };
     if (!starting) $("detail").textContent = READY_TEXT;
+    goLive();
     return true;
   } catch (err) {
     if (mine !== camToken) return false;
@@ -696,7 +698,23 @@ async function openCamera(){
     return false;
   }
 }
+// sessionId now lasts as long as the camera, so viewers stay connected across Start/Stop.
+function goLive(){
+  sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+  remove(ref(db, `signals/${uid}`)).catch(() => {});   // clear leftovers; Firebase applies writes in order
+  startStreaming();
+  // A worker timer keeps the heartbeat running in background tabs.
+  const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),3000)"], { type:"text/javascript" }));
+  heartbeat = new Worker(url); URL.revokeObjectURL(url);
+  heartbeat.onmessage = () => { if (!sessionActive) publishStatus(); };   // during a session, tick() publishes
+}
+function stopLive(){
+  heartbeat?.terminate(); heartbeat = null;
+  if (sessionId) stopStreaming();
+  sessionId = null;
+}
 function stopCamera(){
+  stopLive();
   stopSession();
   camToken++; cameraPromise = null;
   stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
@@ -710,8 +728,6 @@ async function startSession(){
     const [ready] = await Promise.all([startCamera(), loadModels()]);
     if (mine !== token) return;
     if (!ready) return stopSession();
-    await remove(ref(db, `signals/${uid}`));   // clear leftovers from an earlier session
-    if (mine !== token) return;
   } catch (err) {
     if (mine !== token) return;
     stopSession();
@@ -719,11 +735,10 @@ async function startSession(){
     return;
   }
   starting = false; sessionActive = true;
-  sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2,8);
   sessionStart = Date.now(); timers = {}; base = null; calSamples = []; pose = null; drooped = false;
   lastPhone = -1e9; phoneBoxes = []; lastSent = ""; state = "idle";
   lastTick = lastFlush = performance.now(); lastBeat = 0;
-  startStreaming(); requestWakeLock();
+  requestWakeLock();
   $("camBtn").textContent = "Stop Session"; $("calBtn").disabled = false;
   // A worker timer keeps detection and time logging running in background tabs.
   const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),150)"], { type:"text/javascript" }));
@@ -731,16 +746,15 @@ async function startSession(){
   ticker.onmessage = tick;
 }
 
-// Ends tracking, alarms and streaming. The camera itself stays on.
+// Ends tracking and alarms. The camera and live view stay on.
 function stopSession(){
   token++; starting = false; sessionActive = false;
   ticker?.terminate(); ticker = null;
   releaseWakeLock();
   flush();
-  if (sessionId) stopStreaming();
-  sessionId = null;
   canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
   resetAlarm(); state = "idle";
+  publishStatus();                         // back to "idle" with no alarm
   $("camBtn").textContent = "Start Session"; $("calBtn").disabled = true; $("sessionClock").textContent = "";
   setBadge("Camera off", "");
   $("detail").textContent = stream ? READY_TEXT : "Camera access is only used for real-time AI focus detection (sleep, phone, and distraction alerts). No video or photos are ever recorded or saved to any server.";
@@ -936,7 +950,7 @@ document.addEventListener("fullscreenchange", () => {
 /* ---------- live streaming (WebRTC, Firebase for signalling) ---------- */
 function publishStatus(){
   if (!sessionId) return;
-  set(ref(db, `live/${uid}`), { name: userName, state, alarm: !!alarmType && alarmType !== "test", sessionId, updatedAt: serverTimestamp() })
+  set(ref(db, `live/${uid}`), { name: userName, state: sessionActive ? state : "idle", alarm: sessionActive && !!alarmType && alarmType !== "test", sessionId, updatedAt: serverTimestamp() })
     .catch(err => $("camMsg").textContent = "Live status failed: " + err.message);
 }
 function startStreaming(){
