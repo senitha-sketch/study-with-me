@@ -142,6 +142,32 @@
   .tt-gate{width:100%;max-width:640px;margin:2vh auto}
   .tt-video{display:block;width:100%;max-height:65vh;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:12px;transform:none;margin-bottom:12px}
   .tt-photo{display:block;width:100%;height:auto;border-radius:12px}
+
+  /* clock tools: mode tabs, timer, stopwatch, alarm, water reminder */
+  .tk-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tk-tabs button,.tk-small{padding:5px 11px;font-size:13px}
+  @media(max-width:480px){.tk-tabs{gap:4px}.tk-tabs button{padding:5px 7px;font-size:12px}}
+  .tk-panel{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;min-height:240px;justify-content:center;padding-bottom:40px}
+  .tk-big{font:700 clamp(36px,7vw,60px)/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;color:#dcdde1}
+  .tk-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+  .tk-panel input,.tk-water input,.tk-water select{margin:0}
+  input[type=number]{background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px;font:inherit;width:76px}
+  input[type=number]:disabled{opacity:.5}
+  .tk-panel input[type=time]{width:150px;color-scheme:dark}
+  .tk-panel input[type=text]{width:200px}
+  .tk-list{list-style:none;margin:0;padding:0;width:100%;max-width:420px;max-height:150px;overflow-y:auto}
+  .tk-list li{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line)}
+  .tk-list li span{flex:1;min-width:0;overflow-wrap:anywhere}
+  .tk-water{margin-top:12px;background:#0d1326;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .tk-water .row{justify-content:space-between}
+  .tk-water label{display:flex;align-items:center;gap:8px}
+  .tk-water input,.tk-water select{padding:6px 8px;font-size:13px}
+  .tk-water select{width:auto}
+  .tk-water input[type=number]{width:66px}
+  #tkToasts{position:fixed;top:14px;right:14px;z-index:80;display:flex;flex-direction:column;gap:10px;width:min(340px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow-y:auto}
+  .tk-toast{background:var(--card);border:2px solid var(--accent);border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.55)}
+  .tk-toast b{display:block;font-size:16px}
+  .tk-toast p{margin:4px 0 10px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -193,11 +219,51 @@
       <div class="card">
         <div class="stage" id="stage">
           <div class="pills">
+            <div class="tk-tabs" id="tkTabs" aria-label="Clock mode">
+              <button type="button" class="ghost on" data-mode="clock" aria-pressed="true">Clock</button>
+              <button type="button" class="ghost" data-mode="timer" aria-pressed="false">Timer</button>
+              <button type="button" class="ghost" data-mode="stopwatch" aria-pressed="false">Stopwatch</button>
+              <button type="button" class="ghost" data-mode="alarm" aria-pressed="false">Alarm</button>
+            </div>
             <span id="liveDot" class="livedot hidden" title="Work hard in silence; let success make the noise." role="status" aria-label=" You don’t have to be great to start, but you have to start to be great."></span>
           </div>
           <div class="clock" role="timer" aria-label="Current time">
             <div class="flip" id="hourCard"><span class="corner tl" id="cDate"></span><span class="corner bl" id="cAmPm"></span></div>
             <div class="flip" id="minCard"><span class="corner tr" id="cDay"></span><span class="corner br" id="cSec"></span></div>
+          </div>
+          <div class="tk-panel hidden" data-panel="timer">
+            <div class="tk-big" id="tmDisplay" role="timer">00:25:00</div>
+            <div class="tk-row">
+              <label class="mute">Hours <input type="number" id="tmH" min="0" max="99" value="0" inputmode="numeric"></label>
+              <label class="mute">Minutes <input type="number" id="tmM" min="0" max="59" value="25" inputmode="numeric"></label>
+              <label class="mute">Seconds <input type="number" id="tmS" min="0" max="59" value="0" inputmode="numeric"></label>
+            </div>
+            <div class="tk-row">
+              <button type="button" class="ghost tk-small" data-preset="25">25m</button>
+              <button type="button" class="ghost tk-small" data-preset="45">45m</button>
+              <button type="button" class="ghost tk-small" data-preset="60">60m</button>
+            </div>
+            <div class="tk-row">
+              <button type="button" id="tmStart">Start</button>
+              <button type="button" class="ghost" id="tmReset">Reset</button>
+            </div>
+          </div>
+          <div class="tk-panel hidden" data-panel="stopwatch">
+            <div class="tk-big" id="swDisplay" role="timer">00:00:00.000</div>
+            <div class="tk-row">
+              <button type="button" id="swStart">Start</button>
+              <button type="button" class="ghost" id="swLap" disabled>Lap</button>
+              <button type="button" class="ghost" id="swReset">Reset</button>
+            </div>
+            <ul class="tk-list" id="swLaps" aria-label="Laps"></ul>
+          </div>
+          <div class="tk-panel hidden" data-panel="alarm">
+            <form class="tk-row" id="alForm">
+              <input type="time" id="alTime" aria-label="Alarm time" required>
+              <input type="text" id="alLabel" placeholder="Label (e.g. Break)" aria-label="Alarm label" maxlength="40">
+              <button type="submit">Add Alarm</button>
+            </form>
+            <ul class="tk-list" id="alList" aria-label="Saved alarms"></ul>
           </div>
           <div class="banner hidden" id="banner" role="alert"><b>⚠️ DISTRACTION DETECTED</b><span id="bannerReason"></span></div>
           <div class="camwrap" id="camWrap">
@@ -209,6 +275,23 @@
           <button id="fsBtn" class="fsicon" type="button" aria-label="Fullscreen Clock" aria-pressed="false" title="Fullscreen Clock">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path id="fsIconPath" d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
+        </div>
+        <div class="tk-water">
+          <div class="row">
+            <label>💧 <b>Water Reminder</b><input type="checkbox" class="switch" id="wtOn"></label>
+            <span class="mute" id="wtNext">Reminder off</span>
+          </div>
+          <div class="row">
+            <label class="mute">Every
+              <select id="wtPreset">
+                <option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="custom">Custom</option>
+              </select>
+              <input type="number" id="wtCustom" class="hidden" min="1" max="600" aria-label="Custom interval in minutes">
+            </label>
+            <label class="mute">Goal <input type="number" id="wtGoal" min="1" max="30"></label>
+            <span>Glasses today: <b id="wtCount">0 / 8</b></span>
+            <button type="button" class="ghost tk-small" id="wtAdd">+1 Glass</button>
+          </div>
         </div>
         <p class="mute" id="detail">Study now, celebrate later.</p>
         <div class="row">
@@ -313,6 +396,7 @@
   </section>
 </main>
 
+<div id="tkToasts"></div>
 <div id="alarmBar" class="hidden"><span id="alarmText">Alert!</span><button id="alarmStop">Stop Alarm</button></div>
 
 <script type="module">
@@ -1170,6 +1254,220 @@ $("taskForm").onsubmit = e => {
   else push(ref(db, `tasks/${uid}`), { ...data, createdAt: Date.now() });
   closeTaskModal();
 };
+
+/* ---------- clock tools: timer, stopwatch, alarm, water ----------
+   Separate from the study-session alarm, so Stop Session never silences these. */
+let tkUser = null;
+const ringing = new Map(), toasts = new Map();   // key -> silence-after time / element
+let nextBeep = 0;
+const readStore = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+const writeStore = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const hms = sec => `${pad(Math.floor(sec/3600))}:${pad(Math.floor(sec/60)%60)}:${pad(sec%60)}`;
+const numIn = (id, max) => Math.min(max, Math.max(0, Math.floor(+$(id).value || 0)));
+
+function tone(freq, delay, length, type, level){
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + delay;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, cfg.vol / 100 * level), t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + length);
+}
+const beeps = () => { ensureAudio(); [0, .22, .44].forEach(d => tone(988, d, .18, "square", .25)); };
+const chime = () => { ensureAudio(); [659, 784, 1047].forEach((f, i) => tone(f, i * .25, 1.1, "sine", .35)); };
+addEventListener("pointerdown", ensureAudio, { once: true });   // browsers need one tap before sound can play
+
+function closeToast(key){ toasts.get(key)?.remove(); toasts.delete(key); ringing.delete(key); }
+function showToast(key, title, text, actions){
+  closeToast(key);
+  const box = document.createElement("div"); box.className = "tk-toast"; box.setAttribute("role", "alert");
+  const head = document.createElement("b"), body = document.createElement("p"), row = document.createElement("div");
+  head.textContent = title; body.textContent = text; row.className = "row";
+  actions.forEach(([label, run], i) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (i) b.className = "ghost";
+    b.onclick = () => { closeToast(key); run?.(); };
+    row.appendChild(b);
+  });
+  box.append(head, body, row); $("tkToasts").appendChild(box); toasts.set(key, box);
+}
+function ring(key){ ringing.set(key, Date.now() + 120000); nextBeep = 0; }   // sound stops by itself after 2 minutes
+// Only the fullscreen element is visible in fullscreen, so move popups into it.
+document.addEventListener("fullscreenchange", () => (document.fullscreenElement || document.body).appendChild($("tkToasts")));
+
+$("tkTabs").onclick = e => {
+  const b = e.target.closest("button[data-mode]");
+  if (!b) return;
+  const mode = b.dataset.mode;
+  $("tkTabs").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+  $("stage").querySelector(".clock").classList.toggle("hidden", mode !== "clock");
+  $("stage").querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== mode));
+};
+
+/* timer */
+let tmLeft = 1500000, tmEnd = 0;          // milliseconds left; end time while running
+const tmSet = () => Math.min(359999, numIn("tmH", 99)*3600 + numIn("tmM", 5999)*60 + numIn("tmS", 359999)) * 1000;
+function tmRender(){
+  const left = tmEnd ? Math.max(0, tmEnd - Date.now()) : tmLeft;
+  $("tmDisplay").textContent = hms(Math.ceil(left/1000));
+  $("tmStart").textContent = tmEnd ? "Pause" : (tmLeft > 0 && tmLeft < tmSet() ? "Resume" : "Start");
+  for (const id of ["tmH","tmM","tmS"]) $(id).disabled = !!tmEnd;
+}
+function tmReset(){ tmEnd = 0; tmLeft = tmSet(); closeToast("timer"); tmRender(); }
+for (const id of ["tmH","tmM","tmS"]) $(id).oninput = tmReset;
+$("tmReset").onclick = tmReset;
+$("tmStart").onclick = () => {
+  ensureAudio(); closeToast("timer");
+  if (tmEnd) { tmLeft = Math.max(0, tmEnd - Date.now()); tmEnd = 0; }
+  else { if (tmLeft <= 0) tmLeft = tmSet(); if (tmLeft > 0) tmEnd = Date.now() + tmLeft; }
+  tmRender();
+};
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+  const m = +b.dataset.preset;
+  $("tmH").value = Math.floor(m/60); $("tmM").value = m % 60; $("tmS").value = 0; tmReset();
+});
+
+/* stopwatch */
+let swBase = 0, swFrom = 0, swTimer = null, swLapCount = 0, swLastLap = 0;
+const swElapsed = () => swBase + (swTimer ? Date.now() - swFrom : 0);
+const swFormat = ms => `${hms(Math.floor(ms/1000))}.${String(Math.floor(ms % 1000)).padStart(3, "0")}`;
+function swRender(){ $("swDisplay").textContent = swFormat(swElapsed()); }
+function swPause(){
+  if (!swTimer) return;
+  swBase = swElapsed(); clearInterval(swTimer); swTimer = null;
+  $("swStart").textContent = "Resume"; $("swLap").disabled = true; swRender();
+}
+function swReset(){
+  swPause(); swBase = swLastLap = swLapCount = 0; $("swLaps").textContent = "";
+  $("swStart").textContent = "Start"; swRender();
+}
+$("swStart").onclick = () => {
+  if (swTimer) return swPause();
+  swFrom = Date.now(); swTimer = setInterval(swRender, 43);
+  $("swStart").textContent = "Pause"; $("swLap").disabled = false;
+};
+$("swLap").onclick = () => {
+  const total = swElapsed(), li = document.createElement("li"), name = document.createElement("span"), time = document.createElement("code");
+  name.textContent = `Lap ${++swLapCount} · +${swFormat(total - swLastLap)}`; time.textContent = swFormat(total);
+  swLastLap = total; li.append(name, time); $("swLaps").prepend(li);
+};
+$("swReset").onclick = swReset;
+
+/* alarms (saved per account, in this browser) */
+let alarms = [];
+const alKey = () => `clock_alarms_${tkUser}`;
+const nowHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function alSave(){ if (tkUser) writeStore(alKey(), alarms); }
+function alRender(){
+  const list = $("alList"); list.textContent = "";
+  if (!alarms.length) { const li = document.createElement("li"); li.className = "mute"; li.textContent = "No alarms yet."; list.appendChild(li); return; }
+  for (const a of [...alarms].sort((x, y) => x.time.localeCompare(y.time))) {
+    const li = document.createElement("li"), info = document.createElement("span"), time = document.createElement("b"),
+      on = document.createElement("input"), del = document.createElement("button");
+    time.textContent = a.time; info.append(time, a.label ? ` · ${a.label}` : "");
+    on.type = "checkbox"; on.className = "switch"; on.checked = a.on; on.setAttribute("aria-label", `Enable alarm ${a.time}`);
+    on.onchange = () => { a.on = on.checked; a.snoozeAt = 0; a.fired = ""; if (!a.on) closeToast("alarm-" + a.id); alSave(); };
+    del.type = "button"; del.className = "task-del"; del.textContent = "✕"; del.setAttribute("aria-label", `Delete alarm ${a.time}`);
+    del.onclick = () => { alarms = alarms.filter(x => x !== a); closeToast("alarm-" + a.id); alSave(); alRender(); };
+    li.append(info, on, del); list.appendChild(li);
+  }
+}
+$("alForm").onsubmit = e => {
+  e.preventDefault();
+  const time = $("alTime").value;
+  if (!time || !tkUser) return;
+  ensureAudio();
+  const now = new Date();
+  // an alarm set for the current minute waits until tomorrow
+  alarms.push({ id: Date.now().toString(36), time, label: $("alLabel").value.trim(), on: true, snoozeAt: 0, fired: time === nowHM(now) ? dayKey(now) + time : "" });
+  alSave(); alRender(); e.target.reset();
+};
+function alCheck(){
+  const now = new Date(), t = now.getTime(), stamp = dayKey(now) + nowHM(now);
+  for (const a of alarms) {
+    if (!a.on) continue;
+    const snoozed = a.snoozeAt && t >= a.snoozeAt;
+    const onTime = a.time === nowHM(now) && a.fired !== stamp;
+    if (!snoozed && !onTime) continue;
+    const stale = snoozed && !onTime && t - a.snoozeAt > 600000;
+    a.snoozeAt = 0; if (onTime) a.fired = stamp; alSave();
+    if (stale) continue;
+    const key = "alarm-" + a.id;
+    showToast(key, "⏰ " + (a.label || "Alarm"), `It is ${nowHM(now)}.`, [
+      ["Stop Alarm"],
+      ["Snooze (+5 min)", () => { a.snoozeAt = Date.now() + 300000; alSave(); }]
+    ]);
+    ring(key);
+  }
+}
+
+/* water reminder (saved per account, in this browser) */
+const WATER_DEFAULT = { on: false, every: 45, goal: 8, count: 0, day: "", due: 0 };
+let water = { ...WATER_DEFAULT };
+function wtSave(){ if (tkUser) writeStore(`water_${tkUser}`, water); }
+function wtRender(){
+  if (water.day !== dayKey()) { water.day = dayKey(); water.count = 0; wtSave(); }
+  $("wtCount").textContent = `${water.count} / ${water.goal}`;
+  const left = Math.max(0, Math.ceil((water.due - Date.now())/1000));
+  $("wtNext").textContent = !water.on ? "Reminder off"
+    : "Next reminder in " + (left >= 3600 ? hms(left) : `${pad(Math.floor(left/60))}:${pad(left%60)}`);
+}
+function wtControls(){
+  $("wtOn").checked = water.on; $("wtGoal").value = water.goal;
+  const preset = [20,30,45,60,90].includes(water.every);
+  $("wtPreset").value = preset ? String(water.every) : "custom";
+  $("wtCustom").value = water.every; $("wtCustom").classList.toggle("hidden", preset);
+  wtRender();
+}
+function wtRestart(){ water.due = Date.now() + water.every * 60000; wtSave(); wtRender(); }
+function wtDrink(){ wtRender(); water.count++; closeToast("water"); wtRestart(); }
+function wtInterval(min){ water.every = Math.min(600, Math.max(1, Math.round(min))); wtRestart(); }
+$("wtOn").onchange = e => { water.on = e.target.checked; if (!water.on) closeToast("water"); ensureAudio(); wtRestart(); };
+$("wtPreset").onchange = e => {
+  const custom = e.target.value === "custom";
+  $("wtCustom").classList.toggle("hidden", !custom);
+  if (custom) $("wtCustom").focus(); else wtInterval(+e.target.value);
+};
+$("wtCustom").onchange = e => { if (+e.target.value > 0) wtInterval(+e.target.value); e.target.value = water.every; };
+$("wtGoal").onchange = e => { water.goal = Math.min(30, Math.max(1, Math.round(+e.target.value) || 8)); e.target.value = water.goal; wtSave(); wtRender(); };
+$("wtAdd").onclick = wtDrink;
+function wtCheck(){
+  if (water.on && Date.now() >= water.due) {
+    wtRestart();
+    showToast("water", "💧 Time to drink water!", `Glasses today: ${water.count} / ${water.goal}`, [
+      ["Drank (+1)", wtDrink],
+      ["Later (10m)", () => { water.due = Date.now() + 600000; wtSave(); wtRender(); }]
+    ]);
+    chime();
+  }
+  wtRender();
+}
+
+/* shared background tick */
+function tkSwitchUser(){
+  [...toasts.keys()].forEach(closeToast);
+  tkUser = uid;
+  tmReset(); swReset();
+  alarms = tkUser ? readStore(alKey(), []) : [];
+  water = { ...WATER_DEFAULT, ...(tkUser ? readStore(`water_${tkUser}`, {}) : {}) };
+  alRender(); wtControls();
+}
+function tkTick(){
+  if (uid !== tkUser) tkSwitchUser();    // login or logout
+  if (!tkUser) return;
+  if (tmEnd && Date.now() >= tmEnd) {
+    tmEnd = 0; tmLeft = 0;
+    showToast("timer", "⏱️ Time is up!", "Your timer has finished.", [["Dismiss"]]);
+    ring("timer");
+  }
+  tmRender(); alCheck(); wtCheck();
+  for (const [key, until] of ringing) if (Date.now() > until) ringing.delete(key);
+  if (ringing.size && Date.now() >= nextBeep) { nextBeep = Date.now() + 1200; beeps(); }
+}
+{ // A worker timer keeps running in background tabs.
+  const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),250)"], { type:"text/javascript" }));
+  new Worker(url).onmessage = tkTick; URL.revokeObjectURL(url);
+}
+alRender(); wtControls(); tmRender();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 </script>
