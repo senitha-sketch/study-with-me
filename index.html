@@ -456,6 +456,8 @@ $("authForm").onsubmit = async e => {
 };
 
 onAuthStateChanged(auth, user => {
+  if (stream || starting || cameraPromise || sessionId) stopCamera();   // before uid changes
+  sessionActive = false;
   unsubs.forEach(u => u()); unsubs = [];
   uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS }; ttPhoto = null;
   $("authView").classList.toggle("hidden", !!user);
@@ -478,7 +480,7 @@ onAuthStateChanged(auth, user => {
   openTtGate();
 });
 
-$("logoutBtn").onclick = async () => { stopSession(); await signOut(auth); };
+$("logoutBtn").onclick = async () => { closeTtGate(); stopCamera(); await signOut(auth); };
 
 /* ---------- timetable capture gate ---------- */
 const TT_KEY = "saved_timetable_photo";
@@ -541,6 +543,9 @@ function showDashboard(photo){
   ttPhoto = photo;
   $("ttImg").src = photo;
   $("dashView").classList.remove("hidden");
+  $("camMsg").textContent = "";
+  startCamera();
+  loadModels().catch(() => {});    // preload; Start Session retries and reports any failure
 }
 $("ttCaptureBtn").onclick = () => {
   if (!ttStream || !ttVideo.videoWidth) return $("ttMsg").textContent = "The camera is not ready yet. Try again in a moment.";
@@ -559,7 +564,7 @@ $("ttSavedBtn").onclick = () => {
 };
 $("ttStartCamBtn").onclick = startTtCamera;
 $("ttRetakeBtn").onclick = () => {
-  if (stream || starting) stopSession();   // free the study camera first
+  stopCamera();                            // ends any session and frees the camera first
   openTtGate();
 };
 addEventListener("pagehide", stopTtCamera);
@@ -646,6 +651,9 @@ function loadModels(){
 /* ---------- session ---------- */
 const video = $("video"), canvas = $("overlayCanvas");
 let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0, wakeLock = null;
+let sessionActive = false;                 // tracking, warnings and alarms run only while this is true
+let cameraPromise = null, camToken = 0;    // the camera can be on without a session
+const READY_TEXT = "Camera is on and ready. Nothing is tracked or shared until you click Start Session.";
 async function requestWakeLock(){
   try { wakeLock = await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => wakeLock = null); }
   catch { wakeLock = null; }   // best-effort: not every browser/device supports this
@@ -658,31 +666,59 @@ let pending = {};           // seconds not yet written: { "YYYY-MM-DD": { study,
 let sessionUnsubs = [];
 const peers = new Map();
 
-$("camBtn").onclick = () => (stream || starting) ? stopSession() : startSession();
+$("camBtn").onclick = () => (sessionActive || starting) ? stopSession() : startSession();
 $("calBtn").onclick = () => { if (pose) base = { ...pose }; };
+
+/* camera: opened after the timetable step, closed on retake, logout or page exit */
+function startCamera(){
+  if (cameraPromise) return cameraPromise;
+  if (stream) return Promise.resolve(true);
+  const p = cameraPromise = openCamera();
+  p.finally(() => { if (cameraPromise === p) cameraPromise = null; });
+  return p;
+}
+async function openCamera(){
+  const mine = camToken;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
+    const s = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:15}, facingMode:"user" }, audio:false });
+    if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
+    stream = s; video.srcObject = s; await video.play();
+    if (mine !== camToken) return false;
+    s.getVideoTracks()[0].onended = () => { stopCamera(); $("camMsg").textContent = "The camera was disconnected."; };
+    if (!starting) $("detail").textContent = READY_TEXT;
+    return true;
+  } catch (err) {
+    if (mine !== camToken) return false;
+    stopCamera();
+    $("camMsg").textContent = err.name === "NotAllowedError" ? "Camera permission was denied. Allow it, then click Start Session."
+      : err.name === "NotFoundError" ? "No camera was found." : "Could not start the camera: " + err.message;
+    return false;
+  }
+}
+function stopCamera(){
+  stopSession();
+  camToken++; cameraPromise = null;
+  stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
+  $("detail").textContent = "Camera access is only used for real-time AI focus detection (sleep, phone, and distraction alerts). No video or photos are ever recorded or saved to any server.";
+}
 
 async function startSession(){
   const mine = ++token; starting = true; ensureAudio();
   $("camMsg").textContent = ""; $("camBtn").textContent = "Cancel"; setBadge("Loading AI models…", "");
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
-    await loadModels();
+    const [ready] = await Promise.all([startCamera(), loadModels()]);
     if (mine !== token) return;
-    const s = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:15}, facingMode:"user" }, audio:false });
-    if (mine !== token) return s.getTracks().forEach(t => t.stop());
-    stream = s; video.srcObject = s; await video.play();
-    if (mine !== token) return;
+    if (!ready) return stopSession();
     await remove(ref(db, `signals/${uid}`));   // clear leftovers from an earlier session
     if (mine !== token) return;
-    s.getVideoTracks()[0].onended = () => { stopSession(); $("camMsg").textContent = "The camera was disconnected."; };
   } catch (err) {
     if (mine !== token) return;
     stopSession();
-    $("camMsg").textContent = err.name === "NotAllowedError" ? "Camera permission was denied. Allow it and try again."
-      : err.name === "NotFoundError" ? "No camera was found." : "Could not start: " + err.message;
+    $("camMsg").textContent = "Could not start: " + err.message;
     return;
   }
-  starting = false;
+  starting = false; sessionActive = true;
   sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2,8);
   sessionStart = Date.now(); timers = {}; base = null; calSamples = []; pose = null; drooped = false;
   lastPhone = -1e9; phoneBoxes = []; lastSent = ""; state = "idle";
@@ -695,18 +731,19 @@ async function startSession(){
   ticker.onmessage = tick;
 }
 
+// Ends tracking, alarms and streaming. The camera itself stays on.
 function stopSession(){
-  token++; starting = false;
+  token++; starting = false; sessionActive = false;
   ticker?.terminate(); ticker = null;
   releaseWakeLock();
   flush();
   if (sessionId) stopStreaming();
   sessionId = null;
-  stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
   canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
   resetAlarm(); state = "idle";
   $("camBtn").textContent = "Start Session"; $("calBtn").disabled = true; $("sessionClock").textContent = "";
-  setBadge("Camera off", ""); $("detail").textContent = "Camera access is only used for real-time AI focus detection (sleep, phone, and distraction alerts). No video or photos are ever recorded or saved to any server.";
+  setBadge("Camera off", "");
+  $("detail").textContent = stream ? READY_TEXT : "Camera access is only used for real-time AI focus detection (sleep, phone, and distraction alerts). No video or photos are ever recorded or saved to any server.";
 }
 
 /* ---------- time logging ---------- */
@@ -746,7 +783,7 @@ function analyseFace(res){
 }
 
 function tick(){
-  if (!stream || !sessionId || video.readyState < 2) return;
+  if (!sessionActive || !stream || !sessionId || video.readyState < 2) return;
   const now = performance.now(), dt = Math.min(now - lastTick, 1500) / 1000;
   lastTick = now;
   let face;
@@ -943,7 +980,7 @@ function stopStreaming(){
   $("liveDot").classList.add("hidden");
   if (uid) { remove(ref(db, `live/${uid}`)); remove(ref(db, `signals/${uid}`)); }
 }
-addEventListener("pagehide", () => { if (stream || starting) stopSession(); });
+addEventListener("pagehide", () => { if (stream || starting || cameraPromise) stopCamera(); });
 
 /* ---------- analytics ---------- */
 let view = "daily", lineMode = false, compareChart = null, breakChart = null;
