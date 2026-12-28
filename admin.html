@@ -108,8 +108,57 @@ const firebaseConfig = {
 };
 /* ============================================================ */
 
-const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
-const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
+const RTC_CONFIG = {
+  iceServers: [
+    {
+      urls: [
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun2.l.google.com:19302",
+        "stun:stun.relay.metered.ca:80"
+      ]
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:443",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    // Backup free TURN server for fallback
+    {
+      urls: "turn:openrelay.metered.ca:80",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turn:openrelay.metered.ca:443",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turns:openrelay.metered.ca:443?transport=tcp",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    }
+  ],
+  iceCandidatePoolSize: 10
+};
+  
+  const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
