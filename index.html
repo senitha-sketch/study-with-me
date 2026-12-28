@@ -174,6 +174,35 @@
   .tk-toast{background:var(--card);border:2px solid var(--accent);border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.55)}
   .tk-toast b{display:block;font-size:16px}
   .tk-toast p{margin:4px 0 10px;overflow-wrap:anywhere}
+
+  /* daily study timeline calendar */
+  .tl-head{justify-content:space-between;align-items:flex-start}
+  .tl-head h2{margin:0}
+  .tl-legend{display:flex;gap:18px;flex-wrap:wrap;justify-content:flex-end;font-size:13px;margin:12px 0}
+  .tl-legend span{display:flex;align-items:center;gap:7px}
+  .tl-legend i{width:12px;height:12px;border-radius:50%;background:#22c55e}
+  .tl-legend i.dist{background:#f59e0b}
+  .tl-legend i.off{background:#1e293b;border:1px solid #64748b}
+  .tl-scroll{overflow:auto}
+  .tl-scroll.month{max-height:480px}
+  .tl-grid{min-width:1000px}
+  .tl-row{display:grid;grid-template-columns:118px minmax(0,1fr) 190px;gap:28px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .tl-ruler{position:sticky;top:0;z-index:3;background:var(--card);padding:4px 0}
+  .tl-ticks{position:relative;height:16px;font-size:10px;color:var(--mute)}
+  .tl-ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+  .tl-day{position:sticky;left:0;z-index:2;background:var(--card);font-weight:700}
+  .tl-day small,.tl-side small{display:block;font-weight:400;font-size:12px;color:var(--mute);white-space:nowrap}
+  .tl-track{position:relative;height:34px;border-radius:6px;overflow:hidden;background:repeating-linear-gradient(90deg,#334155 0 1px,transparent 1px calc(100% / 12)),#1e293b}
+  .tl-none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute)}
+  button.tl-seg{position:absolute;top:0;bottom:0;min-width:2px;padding:0;border-radius:2px;container-type:inline-size;overflow:hidden;background:#22c55e;color:#04210f;font-size:10px;font-weight:700;line-height:1.15;text-align:center}
+  button.tl-seg.dist{background:#f59e0b;color:#2b1a00}
+  .tl-seg .short{display:none}
+  @container (max-width:33px){.tl-seg .full{display:none}.tl-seg .short{display:inline}}
+  @container (max-width:10px){.tl-seg .short{display:none}}
+  @media(max-width:600px){.tl-legend{flex-direction:column;align-items:flex-start;gap:6px}}
+  .tl-side{text-align:right}
+  .tl-side .badge{font-size:12px;padding:2px 10px;background:rgba(34,197,94,.16);color:#4ade80}
+  .tl-side .badge.low{background:rgba(245,158,11,.16);color:#fbbf24}
 </style>
 </head>
 <body>
@@ -389,6 +418,27 @@
       </div>
     </div>
 
+    <div class="card" id="timelineCard">
+      <div class="row tl-head">
+        <div>
+          <h2>📅 Daily Study Timeline Calendar</h2>
+          <span class="mute">Daily Time Allocation &amp; Focus History</span>
+        </div>
+        <div class="row" id="tlTabs">
+          <button type="button" class="ghost on" data-days="7" aria-pressed="true">Weekly View</button>
+          <button type="button" class="ghost" data-days="30" aria-pressed="false">Monthly View</button>
+        </div>
+      </div>
+      <div class="tl-legend">
+        <span><i></i>Study Time (පාඩම් කළ කාලය)</span>
+        <span><i class="dist"></i>Distraction (බාධා වූ කාලය)</span>
+        <span><i class="off"></i>Idle / Off (අනෙක් කාලය)</span>
+      </div>
+      <div class="tl-scroll" id="tlScroll"><div class="tl-grid" id="tlGrid"></div></div>
+      <p class="mute" id="tlInfo" aria-live="polite">Tap a coloured block to see its times.</p>
+      <div class="msg" id="tlMsg"></div>
+    </div>
+
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <h2>My analytics</h2>
@@ -493,7 +543,7 @@ const RTC_CONFIG = {
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const OBJECT_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-const ALARM_AFTER = 60000, GRACE = 700, ALERT_SHOW_AFTER = 30000;
+const ALARM_AFTER = 60000, GRACE = 700, ALERT_SHOW_AFTER = 800;
 const REASON = { sleeping:"Sleeping", phone:"Phone Detected", distracted:"Looking Away / Not at Desk" };
 const DEFAULTS = { sleep:true, phone:true, distract:true, autoStop:false, eye:0.5, droop:22, yaw:35, vol:60 };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
@@ -562,7 +612,7 @@ onAuthStateChanged(auth, user => {
   if (stream || starting || cameraPromise || sessionId) stopCamera();   // before uid changes
   sessionActive = false;
   unsubs.forEach(u => u()); unsubs = [];
-  uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS }; ttPhoto = null;
+  uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS }; ttPhoto = null; tlSynced = null; $("tlGrid").textContent = "";
   $("authView").classList.toggle("hidden", !!user);
   closeTtGate();
   $("dashView").classList.add("hidden");   // stays hidden until the timetable step is done
@@ -578,7 +628,7 @@ onAuthStateChanged(auth, user => {
     userName = v.name || "Student"; $("who").textContent = "Signed in as " + userName;
     cfg = { ...DEFAULTS, ...v.settings }; applySettings();
   }, fail));
-  unsubs.push(onValue(ref(db, `stats/${uid}`), s => { stats = s.val() || {}; renderToday(); renderAnalytics(); }, fail));
+  unsubs.push(onValue(ref(db, `stats/${uid}`), s => { stats = s.val() || {}; renderToday(); renderAnalytics(); tlLoaded(); }, fail));
   unsubs.push(onValue(ref(db, `tasks/${uid}`), s => { tasksData = s.val() || {}; renderTasks(); }, fail));
   openTtGate();
 });
@@ -855,6 +905,7 @@ function stopSession(){
   ticker?.terminate(); ticker = null;
   releaseWakeLock();
   flush();
+  tlEnd();
   canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
   resetAlarm(); state = "idle";
   publishStatus();                         // back to "idle" with no alarm
@@ -933,7 +984,7 @@ function tick(){
     distracted: cfg.distract && (face ? away : !(cfg.sleep && drooped))
   };
   state = flags.phone ? "phone" : flags.sleeping ? "sleeping" : flags.distracted ? "distracted" : face ? "focused" : "idle";
-  if (state !== "idle") addTime(FIELD[state], dt);
+  if (state !== "idle") { addTime(FIELD[state], dt); tlRecord(state); }
 
   let longest = 0;
   for (const type of ["phone","sleeping","distracted"]) {
@@ -1156,6 +1207,114 @@ $("tabs").onclick = e => {
   else { view = b.dataset.view; $("tabs").querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b)); }
   renderAnalytics();
 };
+
+/* ---------- daily study timeline ----------
+   One segment = { t:"study"|"dist", s:start ms, e:end ms, phone, sleeping, distracted }.
+   Kept in localStorage and synced to stats/{uid}/dailyHistory/{date}/{start}. */
+const TL_MIN = 10000, TL_GAP = 30000;    // ignore blips under 10s; a 30s silence ends a segment
+let tlSeg = null, tlNext = null, tlSaved = 0, tlDays = 7, tlSynced = null;
+const tlKey = () => `timeline_${uid}`;
+function tlLocal(){ try { return JSON.parse(localStorage.getItem(tlKey())) || {}; } catch { return {}; } }
+function tlStore(all){
+  const oldest = dayKey(new Date(Date.now() - 35*86400000));
+  for (const day of Object.keys(all)) if (day < oldest) delete all[day];
+  try { localStorage.setItem(tlKey(), JSON.stringify(all)); } catch {}
+}
+// u:1 marks a segment the server has not confirmed yet.
+function tlUpload(day, id, seg){
+  const owner = uid, { u, ...data } = seg;
+  set(ref(db, `stats/${owner}/dailyHistory/${day}/${id}`), data).then(() => {
+    const all = tlLocal(), x = uid === owner && all[day]?.[id];
+    if (x && x.e === data.e) { delete x.u; tlStore(all); }
+    $("tlMsg").textContent = "";
+  }).catch(err => $("tlMsg").textContent = "Timeline is saved on this device only: " + err.message);
+}
+function tlSave(){
+  if (!uid || !tlSeg || tlSeg.e - tlSeg.s < TL_MIN) return;
+  const day = dayKey(new Date(tlSeg.s)), id = String(tlSeg.s), all = tlLocal();
+  (all[day] ||= {})[id] = { ...tlSeg, u: 1 };
+  tlStore(all); tlUpload(day, id, tlSeg);
+  tlSaved = Date.now();
+}
+function tlNew(kind, start){ return { t: kind, s: start, e: start, phone: 0, sleeping: 0, distracted: 0 }; }
+function tlAdd(seg, type, now){ if (type !== "focused") seg[type] += (now - seg.e) / 1000; seg.e = now; }
+// Called from tick(), which only runs while sessionActive is true.
+function tlRecord(type){
+  if (!sessionActive) return;
+  const now = Date.now(), kind = type === "focused" ? "study" : "dist";
+  if (tlSeg && (now - (tlNext || tlSeg).e > TL_GAP || dayKey(new Date(tlSeg.s)) !== dayKey())) tlEnd();
+  if (!tlSeg) { tlSeg = tlNew(kind, now); tlSaved = now; return; }
+  if (kind === tlSeg.t) { tlNext = null; tlAdd(tlSeg, type, now); }
+  else {
+    tlNext ||= tlNew(kind, tlSeg.e);     // must last TL_MIN before it gets its own block
+    tlAdd(tlNext, type, now);
+    if (now - tlNext.s >= TL_MIN) {
+      if (tlSeg.e - tlSeg.s < TL_MIN) tlNext.s = tlSeg.s;   // absorb a very short opening block
+      else { tlSeg.e = tlNext.s; tlSave(); }
+      tlSeg = tlNext; tlNext = null; tlSave(); renderTimeline();
+    }
+  }
+  if (now - tlSaved > TL_MIN) { tlSave(); renderTimeline(); }
+}
+function tlEnd(){
+  if (!tlSeg) return;
+  if (tlNext) tlSeg.e = tlNext.e;        // a last short change stays part of the block
+  tlSave(); tlSeg = tlNext = null;
+  renderTimeline();
+}
+function tlLoaded(){
+  if (tlSynced !== uid) {                // once per login: resend anything saved while offline
+    tlSynced = uid;
+    for (const [day, segs] of Object.entries(tlLocal())) for (const [id, seg] of Object.entries(segs)) if (seg.u) tlUpload(day, id, seg);
+  }
+  renderTimeline();
+}
+function tlSegments(day, local){
+  const merged = { ...stats.dailyHistory?.[day] };
+  for (const [id, seg] of Object.entries(local[day] || {})) if (!merged[id] || seg.e > merged[id].e) merged[id] = seg;
+  if (tlSeg && dayKey(new Date(tlSeg.s)) === day && tlSeg.e - tlSeg.s >= TL_MIN) merged[tlSeg.s] = tlSeg;
+  return Object.values(merged).sort((a, b) => a.s - b.s);
+}
+const tlName = g => g.t === "study" ? "Study" : [["Phone", g.phone || 0], ["Drowsy", g.sleeping || 0], ["Away", g.distracted || 0]].sort((a, b) => b[1] - a[1])[0][0];
+const tlTime = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function renderTimeline(){
+  if (!uid) return;
+  const local = tlLocal(), now = new Date(), today = dayKey(now);
+  const ticks = Array.from({ length: 13 }, (_, i) => `<span style="left:${i/12*100}%">${(i*2) % 12 || 12}:00 ${i % 12 < 6 ? "AM" : "PM"}</span>`).join("");
+  let html = `<div class="tl-row tl-ruler"><div class="tl-day"></div><div class="tl-ticks">${ticks}</div><div></div></div>`;
+  for (let i = tlDays - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), day = dayKey(d);
+    const saved = stats[day] || {}, extra = pending[day] || {}, sum = f => (saved[f] || 0) + (extra[f] || 0);
+    const study = sum("study"), dist = sum("sleep") + sum("phone") + sum("away");
+    const idle = Math.max(0, (day === today ? (now - d)/1000 : 86400) - study - dist);
+    const segs = tlSegments(day, local);
+    const bars = segs.map(g => {
+      const left = Math.min(100, Math.max(0, (g.s - d)/86400000*100)), width = Math.min(100 - left, (g.e - g.s)/86400000*100);
+      const range = `${tlTime(g.s)}-${tlTime(g.e)}`, name = tlName(g), info = `${d.toDateString().slice(0, 10)} · ${name} ${range} (${dur((g.e - g.s)/1000)})`;
+      return `<button type="button" class="tl-seg${g.t === "dist" ? " dist" : ""}" style="left:${left}%;width:${width}%" title="${info}" aria-label="${info}" data-info="${info}"><span class="full">${g.t === "study" ? range.replace("-", "-<wbr>") : name}</span><span class="short">${g.t === "study" ? "" : name[0]}</span></button>`;
+    }).join("");
+    const none = segs.length ? "" : `<span class="tl-none">${study + dist >= 1 ? "No timeline recorded" : "No sessions"}</span>`;
+    const label = d.toLocaleDateString("en-US", { weekday:"short" }) + " " + d.getDate() + " " + d.toLocaleDateString("en-US", { month:"short" });
+    const focus = study + dist >= 1 ? Math.round(study/(study + dist)*100) : null;
+    html += `<div class="tl-row">
+      <div class="tl-day">${label}<small>${dur(study)} Study</small></div>
+      <div class="tl-track">${none}${bars}</div>
+      <div class="tl-side">${focus === null ? '<small>No sessions</small>' : `<span class="badge${focus < 80 ? " low" : ""}">${focus}% Focus</span><small>${dur(study)} • ${dur(dist)} Dist. • ${dur(idle)} Idle</small>`}</div>
+    </div>`;
+  }
+  $("tlGrid").innerHTML = html;
+}
+$("tlTabs").onclick = e => {
+  const b = e.target.closest("button[data-days]");
+  if (!b) return;
+  tlDays = +b.dataset.days;
+  $("tlTabs").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+  $("tlScroll").classList.toggle("month", tlDays > 7);
+  renderTimeline();
+  $("tlScroll").scrollTop = $("tlScroll").scrollHeight;   // newest day in view
+};
+$("tlGrid").onclick = e => { const g = e.target.closest(".tl-seg"); if (g) $("tlInfo").textContent = g.dataset.info; };
+setInterval(() => { if (!sessionActive) renderTimeline(); }, 60000);   // keeps "today" current
 
 /* ---------- Tasks ---------- */
 let tasksData = {}, taskTab = "upcoming";
