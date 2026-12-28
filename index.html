@@ -154,7 +154,8 @@
   <section id="authView" class="card auth">
     <h2 id="authTitle">Student Login</h2>
     <form id="authForm">
-      <input type="text" id="name" placeholder="Student Name" autocomplete="username" maxlength="40" required>
+      <input type="email" id="email" placeholder="Email address" autocomplete="email" required>
+      <input type="text" id="name" placeholder="Student Name" autocomplete="username" maxlength="40" class="hidden" required>
       <input type="password" id="pass" placeholder="Password (at least 6 characters)" autocomplete="current-password" minlength="6" required>
       <label class="terms hidden" id="termsWrap">
         <input type="checkbox" id="termsCheck">
@@ -195,6 +196,7 @@
         <p class="mute" id="detail">Study now, celebrate later.</p>
         <div class="row">
           <button id="camBtn">Start Session</button>
+          <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
           <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
           <button class="ghost" id="testBtn">Test sound</button>
           <button class="danger" id="resetBtn">Stop / Reset alarm</button>
@@ -393,40 +395,33 @@ $("authSwitch").onclick = () => {
   $("authSubmit").textContent = registerMode ? "Register" : "Log in";
   $("authSwitch").textContent = registerMode ? "Back to login" : "Create account";
   $("termsWrap").classList.toggle("hidden", !registerMode);
+  $("name").classList.toggle("hidden", !registerMode);
+  $("name").required = registerMode;
   $("termsCheck").checked = false;
   $("authMsg").textContent = "";
 };
-// Firebase Auth needs an email, so each student name maps to a stable private address.
-async function emailFor(name){
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name.normalize("NFC").toLowerCase()));
-  return "s" + [...new Uint8Array(bytes)].slice(0,16).map(b => b.toString(16).padStart(2,"0")).join("") + "@students.example.com";
-}
 $("authForm").onsubmit = async e => {
   e.preventDefault();
-  const name = $("name").value.trim().replace(/\s+/g, " "), pass = $("pass").value;
-  if (!name) return $("authMsg").textContent = "Enter your name.";
+  const email = $("email").value.trim(), name = $("name").value.trim().replace(/\s+/g, " "), pass = $("pass").value;
+  if (registerMode && !name) return $("authMsg").textContent = "Enter your name.";
   if (registerMode && !$("termsCheck").checked) {
     return $("authMsg").textContent = "Please agree to the Terms and Privacy Policy.";
   }
   $("authSubmit").disabled = true; $("authMsg").textContent = "";
   try {
-    const email = await emailFor(name);
     const cred = await (registerMode ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, pass);
-    const profile = ref(db, `users/${cred.user.uid}`);
-    const existing = (await get(profile)).val();
-    if (!existing?.name) {
-      await update(profile, {
-        name,
-        createdAt: serverTimestamp(),
-        ...(registerMode ? { termsAccepted: true, termsAcceptedAt: serverTimestamp() } : {})
+    if (registerMode) {
+      await update(ref(db, `users/${cred.user.uid}`), {
+        name, email, createdAt: serverTimestamp(), termsAccepted: true, termsAcceptedAt: serverTimestamp()
       });
     }
     $("authForm").reset();
     if (registerMode) $("authSwitch").click();
   } catch (err) {
     $("authMsg").textContent = {
-      "auth/email-already-in-use": "That name is already registered.",
-      "auth/invalid-credential": "Wrong name or password.",
+      "auth/email-already-in-use": "That email is already registered.",
+      "auth/invalid-credential": "Wrong email or password.",
+      "auth/invalid-email": "Enter a valid email address.",
       "auth/too-many-requests": "Too many attempts. Wait a few minutes.",
       "auth/operation-not-allowed": "Enable Email/Password sign-in in the Firebase console.",
       "auth/weak-password": "Use a password with at least 6 characters."
@@ -442,7 +437,7 @@ onAuthStateChanged(auth, user => {
   $("dashView").classList.toggle("hidden", !user);
   $("logoutBtn").classList.toggle("hidden", !user);
   $("who").textContent = "";
-  setSound(false);
+  setSound(false); setPreview(false);
   if (!user) return;
   applySettings();
   const fail = err => $("camMsg").textContent = "Database error: " + err.message + " (check your database rules).";
@@ -750,12 +745,12 @@ function updateClock(){
 }
 updateClock(); setInterval(updateClock, 250);
 
-// function setPreview(show){
-//   $("camWrap").classList.toggle("show", show);
-//   $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
-//   $("previewBtn").setAttribute("aria-pressed", show);
-// }
-// $("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
+function setPreview(show){
+  $("camWrap").classList.toggle("show", show);
+  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
+  $("previewBtn").setAttribute("aria-pressed", show);
+}
+$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
 
 function toggleFullscreen(){
   if (document.fullscreenElement) document.exitFullscreen();
