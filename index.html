@@ -193,7 +193,6 @@
       <div class="card">
         <div class="stage" id="stage">
           <div class="pills">
-            <span id="badge" class="badge">Camera off</span>
             <span id="liveDot" class="livedot hidden" title="Work hard in silence; let success make the noise." role="status" aria-label=" You don’t have to be great to start, but you have to start to be great."></span>
           </div>
           <div class="clock" role="timer" aria-label="Current time">
@@ -214,7 +213,6 @@
         <p class="mute" id="detail">Study now, celebrate later.</p>
         <div class="row">
           <button id="camBtn">Start Session</button>
-          <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
           <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
           <button class="ghost" id="testBtn">Test sound</button>
           <button class="danger" id="resetBtn">Stop / Reset alarm</button>
@@ -466,7 +464,7 @@ onAuthStateChanged(auth, user => {
   $("ttImg").removeAttribute("src");
   $("logoutBtn").classList.toggle("hidden", !user);
   $("who").textContent = "";
-  setSound(false); setPreview(false);
+  setSound(false);
   if (!user) return;
   applySettings();
   const fail = err => $("camMsg").textContent = "Database error: " + err.message + " (check your database rules).";
@@ -532,7 +530,7 @@ async function startTtCamera(){
     $("ttCaptureBtn").classList.remove("hidden");
   } catch (err) {
     if (mine !== ttToken) return;
-    ttError(err.name === "NotAllowedError" ? "Camera permission was denied. Allow camera access in your browser settings, then try again."
+    ttError(err.name === "NotAllowedError" ? "Camera access is blocked. After \"Don't allow\" or \"Block\", your browser will not ask again by itself. Click the lock or camera icon in the address bar, set Camera to \"Allow\" (or \"Ask\"), then click \"Take a Photo\" again. If it still does not open, reload the page."
       : err.name === "NotFoundError" ? "No camera was found on this device."
       : err.name === "NotReadableError" ? "The camera is being used by another app or tab. Close it, then try again."
       : "Could not start the camera: " + err.message);
@@ -821,7 +819,7 @@ function tick(){
   const signature = state + alarming;
   if (signature !== lastSent || now - lastBeat > 3000) { lastSent = signature; lastBeat = now; publishStatus(); }
 }
-function setBadge(text, color){ const b = $("badge"); b.textContent = text; b.className = "badge " + color; }
+function setBadge(text, color){ const b = $("badge"); if (!b) return; b.textContent = text; b.className = "badge " + color; }
 
 /* ---------- clock display ---------- */
 function showAlert(type){
@@ -858,13 +856,6 @@ function updateClock(){
   $("cDay").textContent = d.toLocaleDateString("en-US", { weekday:"long" });
 }
 updateClock(); setInterval(updateClock, 250);
-
-function setPreview(show){
-  $("camWrap").classList.toggle("show", show);
-  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
-  $("previewBtn").setAttribute("aria-pressed", show);
-}
-$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
 
 function toggleFullscreen(){
   if (document.fullscreenElement) document.exitFullscreen();
