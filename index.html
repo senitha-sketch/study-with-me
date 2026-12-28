@@ -493,7 +493,7 @@ const RTC_CONFIG = {
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const OBJECT_MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-const ALARM_AFTER = 60000, GRACE = 700, ALERT_SHOW_AFTER = 800;
+const ALARM_AFTER = 60000, GRACE = 30000, ALERT_SHOW_AFTER = 30000;
 const REASON = { sleeping:"Sleeping", phone:"Phone Detected", distracted:"Looking Away / Not at Desk" };
 const DEFAULTS = { sleep:true, phone:true, distract:true, autoStop:false, eye:0.5, droop:22, yaw:35, vol:60 };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
