@@ -48,6 +48,7 @@
 <main>
   <section class="card auth" id="loginView">
     <form id="loginForm">
+      <input type="email" id="email" placeholder="Admin email" autocomplete="email" required>
       <input type="password" id="pass" placeholder="Admin password" autocomplete="current-password" required>
       <div class="msg" id="loginMsg"></div>
       <button type="submit" id="unlockBtn">Unlock</button>
@@ -99,7 +100,6 @@ import { getDatabase, ref, set, remove, push, onValue, onChildAdded, onDisconnec
 const firebaseConfig = {
   apiKey: "AIzaSyAAnP1w0_mFbXfECe0swCARsmgQNw7qDvQ",
   authDomain: "study-with-me-c2747.firebaseapp.com",
-  databaseURL: "https://study-with-me-c2747-default-rtdb.firebaseio.com",
   projectId: "study-with-me-c2747",
   storageBucket: "study-with-me-c2747.firebasestorage.app",
   messagingSenderId: "1016682321254",
@@ -108,9 +108,6 @@ const firebaseConfig = {
 };
 /* ============================================================ */
 
-// The password is NOT stored in this file. Create this user in Firebase Authentication
-// with your admin password; Firebase checks it on its servers.
-const ADMIN_EMAIL = "admin@studyassistant.example.com";
 const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
@@ -135,9 +132,9 @@ const tiles = new Map();
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("loginMsg").textContent = "";
-  try { await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $("pass").value); $("loginForm").reset(); }
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); $("loginForm").reset(); }
   catch (err) {
-    $("loginMsg").textContent = err.code === "auth/invalid-credential" ? "Wrong admin password."
+    $("loginMsg").textContent = err.code === "auth/invalid-credential" ? "Wrong email or password."
       : err.code === "auth/too-many-requests" ? "Too many attempts. Wait a few minutes." : err.message;
   }
 };
