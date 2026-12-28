@@ -195,6 +195,7 @@
         <p class="mute" id="detail">Study now, celebrate later.</p>
         <div class="row">
           <button id="camBtn">Start Session</button>
+          <button class="ghost" id="previewBtn" aria-pressed="false">Show Camera Preview</button>
           <button class="ghost" id="calBtn" disabled>Calibrate posture</button>
           <button class="ghost" id="testBtn">Test sound</button>
           <button class="danger" id="resetBtn">Stop / Reset alarm</button>
@@ -750,12 +751,12 @@ function updateClock(){
 }
 updateClock(); setInterval(updateClock, 250);
 
-//function setPreview(show){
-  ///$("camWrap").classList.toggle("show", show);
-  //$("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
- // $("previewBtn").setAttribute("aria-pressed", show);
-//}
-  $("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
+function setPreview(show){
+  $("camWrap").classList.toggle("show", show);
+  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
+  $("previewBtn").setAttribute("aria-pressed", show);
+}
+$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
 
 function toggleFullscreen(){
   if (document.fullscreenElement) document.exitFullscreen();
