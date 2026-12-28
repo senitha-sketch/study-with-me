@@ -137,6 +137,11 @@
   .stage:fullscreen .clock{max-width:min(900px,90vw);margin:0 auto;width:100%}
   .stage:fullscreen .camwrap{display:none}
   @media (prefers-reduced-motion:reduce){#snow{display:none}.stage.alert{animation:none;box-shadow:0 0 20px var(--red)}.flip.go .flap{display:none}}
+
+  /* timetable capture gate + dashboard card */
+  .tt-gate{width:100%;max-width:640px;margin:2vh auto}
+  .tt-video{display:block;width:100%;max-height:65vh;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:12px;transform:none;margin-bottom:12px}
+  .tt-photo{display:block;width:100%;height:auto;border-radius:12px}
 </style>
 </head>
 <body>
@@ -168,6 +173,19 @@
       </div>
     </form>
     <p class="mute">video is not recorded.</p>
+  </section>
+
+  <section id="ttGate" class="card tt-gate hidden">
+    <h2>Scan Today's Timetable</h2>
+    <p class="mute">Fit the whole timetable in the frame, then capture it. The photo is saved only in this browser.</p>
+    <video id="ttVideo" class="tt-video" autoplay muted playsinline></video>
+    <canvas id="ttCanvas" class="hidden"></canvas>
+    <div class="msg" id="ttMsg" role="alert"></div>
+    <div class="row">
+      <button type="button" id="ttCaptureBtn" disabled>Capture Timetable</button>
+      <button type="button" class="ghost hidden" id="ttSavedBtn">Use saved photo</button>
+      <button type="button" class="ghost hidden" id="ttRetryBtn">Try camera again</button>
+    </div>
   </section>
 
   <section id="dashView" class="stack hidden">
@@ -285,6 +303,14 @@
       <div class="chartbox"><canvas id="compareChart" aria-label="Study time versus distraction time"></canvas></div>
       <div class="chartbox"><canvas id="breakChart" aria-label="Distraction time by type"></canvas></div>
       <details><summary>Show as table</summary><div class="scroll" id="dataTable"></div></details>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Today's Timetable</h2>
+        <button type="button" class="ghost" id="ttRetakeBtn">Retake Photo</button>
+      </div>
+      <img id="ttImg" class="tt-photo" alt="Today's timetable">
     </div>
   </section>
 </main>
@@ -432,9 +458,11 @@ $("authForm").onsubmit = async e => {
 
 onAuthStateChanged(auth, user => {
   unsubs.forEach(u => u()); unsubs = [];
-  uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS };
+  uid = user?.uid || null; stats = {}; tasksData = {}; userName = ""; cfg = { ...DEFAULTS }; ttPhoto = null;
   $("authView").classList.toggle("hidden", !!user);
-  $("dashView").classList.toggle("hidden", !user);
+  closeTtGate();
+  $("dashView").classList.add("hidden");   // stays hidden until the timetable step is done
+  $("ttImg").removeAttribute("src");
   $("logoutBtn").classList.toggle("hidden", !user);
   $("who").textContent = "";
   setSound(false); setPreview(false);
@@ -448,9 +476,90 @@ onAuthStateChanged(auth, user => {
   }, fail));
   unsubs.push(onValue(ref(db, `stats/${uid}`), s => { stats = s.val() || {}; renderToday(); renderAnalytics(); }, fail));
   unsubs.push(onValue(ref(db, `tasks/${uid}`), s => { tasksData = s.val() || {}; renderTasks(); }, fail));
+  openTtGate();
 });
 
 $("logoutBtn").onclick = async () => { stopSession(); await signOut(auth); };
+
+/* ---------- timetable capture gate ---------- */
+const TT_KEY = "saved_timetable_photo";
+const ttVideo = $("ttVideo");
+let ttStream = null, ttToken = 0, ttPhoto = null;
+
+function readSavedTimetable(){
+  try { return localStorage.getItem(TT_KEY); } catch { return null; }
+}
+function stopTtCamera(){
+  ttToken++;                       // cancels a camera request that is still pending
+  ttStream?.getTracks().forEach(t => t.stop());
+  ttStream = null; ttVideo.srcObject = null;
+  $("ttCaptureBtn").disabled = true;
+}
+function closeTtGate(){
+  stopTtCamera();
+  $("ttGate").classList.add("hidden");
+}
+function openTtGate(){
+  $("dashView").classList.add("hidden");
+  $("ttGate").classList.remove("hidden");
+  $("ttSavedBtn").classList.toggle("hidden", !(readSavedTimetable() || ttPhoto));
+  window.scrollTo(0, 0);
+  startTtCamera();
+}
+function ttError(text){
+  stopTtCamera();
+  $("ttMsg").textContent = text;
+  $("ttRetryBtn").classList.remove("hidden");
+}
+async function startTtCamera(){
+  stopTtCamera();
+  const mine = ttToken;
+  $("ttMsg").textContent = ""; $("ttRetryBtn").classList.add("hidden");
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    if (mine !== ttToken) return s.getTracks().forEach(t => t.stop());
+    ttStream = s; ttVideo.srcObject = s;
+    s.getVideoTracks()[0].onended = () => ttError("The camera was disconnected.");
+    await ttVideo.play();
+    if (mine !== ttToken) return;
+    $("ttCaptureBtn").disabled = false;
+  } catch (err) {
+    if (mine !== ttToken) return;
+    ttError(err.name === "NotAllowedError" ? "Camera permission was denied. Allow camera access in your browser settings, then try again."
+      : err.name === "NotFoundError" ? "No camera was found on this device."
+      : err.name === "NotReadableError" ? "The camera is being used by another app or tab. Close it, then try again."
+      : "Could not start the camera: " + err.message);
+  }
+}
+function showDashboard(photo){
+  closeTtGate();
+  ttPhoto = photo;
+  $("ttImg").src = photo;
+  $("dashView").classList.remove("hidden");
+}
+$("ttCaptureBtn").onclick = () => {
+  if (!ttStream || !ttVideo.videoWidth) return $("ttMsg").textContent = "The camera is not ready yet. Try again in a moment.";
+  const c = $("ttCanvas");
+  c.width = ttVideo.videoWidth; c.height = ttVideo.videoHeight;
+  c.getContext("2d").drawImage(ttVideo, 0, 0, c.width, c.height);
+  const photo = c.toDataURL("image/jpeg", 0.8);
+  let saved = true;
+  try { localStorage.setItem(TT_KEY, photo); } catch { saved = false; }
+  showDashboard(photo);
+  if (!saved) $("camMsg").textContent = "The timetable photo could not be saved in this browser, so it will be lost on reload.";
+};
+$("ttSavedBtn").onclick = () => {
+  const photo = readSavedTimetable() || ttPhoto;
+  if (photo) showDashboard(photo);
+};
+$("ttRetryBtn").onclick = startTtCamera;
+$("ttRetakeBtn").onclick = () => {
+  if (stream || starting) stopSession();   // free the study camera first
+  openTtGate();
+};
+addEventListener("pagehide", stopTtCamera);
+addEventListener("pageshow", e => { if (e.persisted && uid && !$("ttGate").classList.contains("hidden")) startTtCamera(); });
 
 /* ---------- settings ---------- */
 function applySettings(){
