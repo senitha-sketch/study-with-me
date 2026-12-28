@@ -750,12 +750,12 @@ function updateClock(){
 }
 updateClock(); setInterval(updateClock, 250);
 
-function setPreview(show){
-  $("camWrap").classList.toggle("show", show);
-  $("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
-  $("previewBtn").setAttribute("aria-pressed", show);
-}
-$("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
+//function setPreview(show){
+  ///$("camWrap").classList.toggle("show", show);
+  //$("previewBtn").textContent = show ? "Hide Camera Preview" : "Show Camera Preview";
+ // $("previewBtn").setAttribute("aria-pressed", show);
+//}
+  $("previewBtn").onclick = () => setPreview(!$("camWrap").classList.contains("show"));
 
 function toggleFullscreen(){
   if (document.fullscreenElement) document.exitFullscreen();
