@@ -148,7 +148,13 @@
   .tk-tabs button,.tk-small{padding:5px 11px;font-size:13px}
   @media(max-width:480px){.tk-tabs{gap:4px}.tk-tabs button{padding:5px 7px;font-size:12px}}
   .tk-panel{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;min-height:240px;justify-content:center;padding-bottom:40px}
-  .tk-big{font:700 clamp(36px,7vw,60px)/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;color:#dcdde1}
+  .tk-clock{width:100%}
+  .tk-clock.three{grid-template-columns:repeat(3,1fr)}
+  .tk-clock.three .flip,.tk-clock.three .half.top,.tk-clock.three .flap.top,.tk-clock.three .half.bottom,.tk-clock.three .flap.bottom{--r:3.3cqw}
+  .tk-clock.three .flip{border-radius:var(--r)}
+  .tk-clock.three .half.top,.tk-clock.three .flap.top{border-radius:var(--r) var(--r) 0 0}
+  .tk-clock.three .half.bottom,.tk-clock.three .flap.bottom{border-radius:0 0 var(--r) var(--r)}
+  .tk-clock.three .half span,.tk-clock.three .flap span{font-size:17cqw}
   .tk-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
   .tk-panel input,.tk-water input,.tk-water select{margin:0}
   input[type=number]{background:#0d1326;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px;font:inherit;width:76px}
@@ -232,7 +238,11 @@
             <div class="flip" id="minCard"><span class="corner tr" id="cDay"></span><span class="corner br" id="cSec"></span></div>
           </div>
           <div class="tk-panel hidden" data-panel="timer">
-            <div class="tk-big" id="tmDisplay" role="timer">00:25:00</div>
+            <div class="clock tk-clock three" id="tmDisplay" role="img" aria-label="Timer">
+              <div class="flip" id="tmCardH"><span class="corner tl">HR</span></div>
+              <div class="flip" id="tmCardM"><span class="corner tl">MIN</span></div>
+              <div class="flip" id="tmCardS"><span class="corner tl">SEC</span></div>
+            </div>
             <div class="tk-row">
               <label class="mute">Hours <input type="number" id="tmH" min="0" max="99" value="0" inputmode="numeric"></label>
               <label class="mute">Minutes <input type="number" id="tmM" min="0" max="59" value="25" inputmode="numeric"></label>
@@ -249,7 +259,11 @@
             </div>
           </div>
           <div class="tk-panel hidden" data-panel="stopwatch">
-            <div class="tk-big" id="swDisplay" role="timer">00:00:00.000</div>
+            <div class="clock tk-clock three" id="swDisplay" role="img" aria-label="Stopwatch">
+              <div class="flip" id="swCardH"><span class="corner tl">HR</span></div>
+              <div class="flip" id="swCardM"><span class="corner tl">MIN</span></div>
+              <div class="flip" id="swCardS"><span class="corner tl">SEC</span><span class="corner br" id="swMs">.00</span></div>
+            </div>
             <div class="tk-row">
               <button type="button" id="swStart">Start</button>
               <button type="button" class="ghost" id="swLap" disabled>Lap</button>
@@ -258,6 +272,11 @@
             <ul class="tk-list" id="swLaps" aria-label="Laps"></ul>
           </div>
           <div class="tk-panel hidden" data-panel="alarm">
+            <div class="clock tk-clock" id="alDisplay" role="img" aria-label="Next alarm">
+              <div class="flip" id="alCardH"><span class="corner tl" id="alDay"></span><span class="corner bl" id="alAmPm"></span></div>
+              <div class="flip" id="alCardM"></div>
+            </div>
+            <div class="mute" id="alNext">No active alarm</div>
             <form class="tk-row" id="alForm">
               <input type="time" id="alTime" aria-label="Alarm time" required>
               <input type="text" id="alLabel" placeholder="Label (e.g. Break)" aria-label="Alarm label" maxlength="40">
@@ -1301,14 +1320,34 @@ $("tkTabs").onclick = e => {
   $("tkTabs").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   $("stage").querySelector(".clock").classList.toggle("hidden", mode !== "clock");
   $("stage").querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== mode));
+  $("stage").querySelectorAll("[data-panel] .flip.go").forEach(c => c.classList.remove("go"));
+  tmRender(); swRender(); alShow();
 };
+
+/* flip cards: same builder and animation as the main clock */
+const flippers = new WeakMap();
+function updateFlipCard(cardEl, newValue){
+  if (cardEl.dataset.value === newValue) return;          // flip only on a real change
+  cardEl.dataset.value = newValue;
+  if (!flippers.has(cardEl)) flippers.set(cardEl, makeFlip(cardEl));
+  flippers.get(cardEl)(newValue);
+  if (!cardEl.getClientRects().length) {                  // hidden tab: sync without animating
+    cardEl.classList.remove("go");
+    cardEl.querySelectorAll(".half span,.flap span").forEach(el => el.textContent = newValue);
+  }
+}
+function showHMS(prefix, sec){
+  const [h, m, s] = hms(sec).split(":");
+  updateFlipCard($(prefix + "CardH"), h); updateFlipCard($(prefix + "CardM"), m); updateFlipCard($(prefix + "CardS"), s);
+}
 
 /* timer */
 let tmLeft = 1500000, tmEnd = 0;          // milliseconds left; end time while running
 const tmSet = () => Math.min(359999, numIn("tmH", 99)*3600 + numIn("tmM", 5999)*60 + numIn("tmS", 359999)) * 1000;
 function tmRender(){
   const left = tmEnd ? Math.max(0, tmEnd - Date.now()) : tmLeft;
-  $("tmDisplay").textContent = hms(Math.ceil(left/1000));
+  const sec = Math.ceil(left/1000);
+  showHMS("tm", sec); $("tmDisplay").setAttribute("aria-label", "Timer " + hms(sec));
   $("tmStart").textContent = tmEnd ? "Pause" : (tmLeft > 0 && tmLeft < tmSet() ? "Resume" : "Start");
   for (const id of ["tmH","tmM","tmS"]) $(id).disabled = !!tmEnd;
 }
@@ -1330,7 +1369,11 @@ document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
 let swBase = 0, swFrom = 0, swTimer = null, swLapCount = 0, swLastLap = 0;
 const swElapsed = () => swBase + (swTimer ? Date.now() - swFrom : 0);
 const swFormat = ms => `${hms(Math.floor(ms/1000))}.${String(Math.floor(ms % 1000)).padStart(3, "0")}`;
-function swRender(){ $("swDisplay").textContent = swFormat(swElapsed()); }
+function swRender(){
+  const ms = swElapsed(), sec = Math.floor(ms/1000);
+  showHMS("sw", sec); $("swMs").textContent = "." + pad(Math.floor(ms % 1000 / 10));
+  $("swDisplay").setAttribute("aria-label", "Stopwatch " + hms(sec));
+}
 function swPause(){
   if (!swTimer) return;
   swBase = swElapsed(); clearInterval(swTimer); swTimer = null;
@@ -1356,8 +1399,34 @@ $("swReset").onclick = swReset;
 let alarms = [];
 const alKey = () => `clock_alarms_${tkUser}`;
 const nowHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-function alSave(){ if (tkUser) writeStore(alKey(), alarms); }
+function alSave(){ if (tkUser) writeStore(alKey(), alarms); alShow(); }
+// The soonest enabled alarm, counting snoozes.
+function alUpcoming(){
+  const now = new Date();
+  let best = null;
+  for (const a of alarms) {
+    if (!a.on) continue;
+    const [h, m] = a.time.split(":").map(Number);
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+    if (a.fired === dayKey(now) + a.time || (at < now && a.time !== nowHM(now))) at.setDate(at.getDate() + 1);
+    const snoozed = a.snoozeAt && a.snoozeAt < at.getTime();
+    const when = snoozed ? new Date(a.snoozeAt) : at;
+    if (!best || when < best.when) best = { a, when, snoozed };
+  }
+  return best;
+}
+function alShow(){
+  const next = alUpcoming(), w = next?.when;
+  const hour = w ? pad(w.getHours() % 12 || 12) : "--", min = w ? pad(w.getMinutes()) : "--";
+  const half = w ? (w.getHours() < 12 ? "AM" : "PM") : "";
+  const day = !w ? "" : next.snoozed ? "Snoozed" : dayKey(w) === dayKey() ? "Today" : "Tomorrow";
+  updateFlipCard($("alCardH"), hour); updateFlipCard($("alCardM"), min);
+  $("alAmPm").textContent = half; $("alDay").textContent = day;
+  $("alNext").textContent = next ? "Next: " + (next.a.label || "Alarm") : "No active alarm";
+  $("alDisplay").setAttribute("aria-label", next ? `Next alarm ${hour}:${min} ${half}, ${day}` : "No active alarm");
+}
 function alRender(){
+  alShow();
   const list = $("alList"); list.textContent = "";
   if (!alarms.length) { const li = document.createElement("li"); li.className = "mute"; li.textContent = "No alarms yet."; list.appendChild(li); return; }
   for (const a of [...alarms].sort((x, y) => x.time.localeCompare(y.time))) {
@@ -1459,7 +1528,7 @@ function tkTick(){
     showToast("timer", "⏱️ Time is up!", "Your timer has finished.", [["Dismiss"]]);
     ring("timer");
   }
-  tmRender(); alCheck(); wtCheck();
+  tmRender(); alCheck(); alShow(); wtCheck();
   for (const [key, until] of ringing) if (Date.now() > until) ringing.delete(key);
   if (ringing.size && Date.now() >= nextBeep) { nextBeep = Date.now() + 1200; beeps(); }
 }
@@ -1467,7 +1536,7 @@ function tkTick(){
   const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),250)"], { type:"text/javascript" }));
   new Worker(url).onmessage = tkTick; URL.revokeObjectURL(url);
 }
-alRender(); wtControls(); tmRender();
+alRender(); wtControls(); tmRender(); swRender();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 </script>
