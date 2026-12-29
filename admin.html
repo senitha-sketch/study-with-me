@@ -123,6 +123,7 @@ const firebaseConfig = {
 
 const RTC_CONFIG = {
   iceServers: [
+    // 1. Free STUN (Direct P2P — MB limit නෑ)
     {
       urls: [
         "stun:stun.l.google.com:19302",
@@ -131,6 +132,7 @@ const RTC_CONFIG = {
         "stun:stun.relay.metered.ca:80"
       ]
     },
+    // 2. Metered Account #1 (අලුත් එක)
     {
       urls: "turn:global.relay.metered.ca:80",
       username: "6d33e00c39f50e087a52e963",
@@ -151,6 +153,23 @@ const RTC_CONFIG = {
       username: "6d33e00c39f50e087a52e963",
       credential: "wfSxHDsh+lnTk+Ba",
     },
+    // 3. Metered Account #2 (පරණ එක - Backup)
+    {
+      urls: "turn:global.relay.metered.ca:80",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:443",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    // 4. Open Relay (Public Backup)
     {
       urls: "turn:openrelay.metered.ca:80",
       username: "openrelayproject",
