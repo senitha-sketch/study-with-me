@@ -321,6 +321,18 @@
   .pt-info b{font-size:18px;color:#7cb0ff}
   .log-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .log-tools select{width:auto;margin:0;padding:7px 10px;font-size:13px}
+
+  /* Interactive Log Table */
+  .lg-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .lg-tools input[type=number],.lg-tools select{width:auto;margin:0;padding:6px 10px;font-size:13px}
+  .lg-scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px}
+  .lg-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+  .lg-table th,.lg-table td{padding:5px 6px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+  .lg-table th{position:sticky;top:0;background:#0d1326;color:#7cb0ff;z-index:2}
+  .lg-table td.lg-row{position:sticky;left:0;background:#0d1326;font-weight:700;color:#e8ecf8;z-index:1}
+  .lg-table td.lg-md{background:rgba(47,111,208,.10)}
+  .lg-table td.lg-hi{background:var(--accent);color:#fff;font-weight:700}
+  .lg-ans{margin-top:10px;background:#0d1326;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -633,7 +645,22 @@
         </table>
       </div>
     </div>
-    
+    <div class="card" id="logTableCard">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0">📐 ලඝුගණක වගුව (Log / Antilog Table)</h2>
+        <div class="lg-tools">
+          <select id="lgMode" aria-label="Table mode">
+            <option value="log">Log (log₁₀)</option>
+            <option value="antilog">Antilog (10ˣ)</option>
+          </select>
+          <input type="number" id="lgCalc" step="any" placeholder="Value (e.g. 2.543)" style="width:155px">
+        </div>
+      </div>
+      <div class="lg-ans" id="lgAns">අගයක් type කරලා $\log_{10}$ හෝ Antilog බලන්න, නැත්නම් පහළ වගුවෙන් කෙලින්ම බලන්න.</div>
+      <div class="lg-scroll" style="margin-top:10px">
+        <table class="lg-table" id="lgTable"></table>
+      </div>
+    </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <h2 style="margin:0">Today's Timetable</h2>
@@ -2086,6 +2113,86 @@ renderTimeline = function(){
   _origRenderTimeline();
   renderLogTable();
 };
+
+/* ---------- Interactive Log / Antilog Table ---------- */
+function buildLogTable(){
+  const mode = $("lgMode").value;
+  let head = `<tr><th>${mode === "log" ? "N" : "x"}</th>`;
+  for (let d = 0; d <= 9; d++) head += `<th>${d}</th>`;
+  for (let m = 1; m <= 9; m++) head += `<th>+${m}</th>`;
+  head += "</tr>";
+
+  let body = "";
+  if (mode === "log") {
+    for (let i = 10; i <= 99; i++) {
+      const base = i / 10;
+      body += `<tr><td class="lg-row">${base.toFixed(1)}</td>`;
+      const baseLog = Math.log10(base);
+      for (let d = 0; d <= 9; d++) {
+        const val = Math.log10(base + d / 100);
+        body += `<td data-r="${i}" data-c="${d}">${String(Math.round(val * 10000)).padStart(4, "0")}</td>`;
+      }
+      // Mean differences (1–9)
+      const diffSum = Math.log10(base + 0.099) - Math.log10(base);
+      for (let m = 1; m <= 9; m++) {
+        const md = Math.round((diffSum / 9.9) * (m * 0.1) * 10000);
+        body += `<td class="lg-md">${md}</td>`;
+      }
+      body += "</tr>";
+    }
+  } else {
+    for (let i = 0; i <= 99; i++) {
+      const base = i / 100;
+      body += `<tr><td class="lg-row">.${pad(i)}</td>`;
+      for (let d = 0; d <= 9; d++) {
+        const val = Math.pow(10, base + d / 1000);
+        body += `<td data-r="${i}" data-c="${d}">${Math.round(val * 1000)}</td>`;
+      }
+      const diffSum = Math.pow(10, base + 0.0099) - Math.pow(10, base);
+      for (let m = 1; m <= 9; m++) {
+        const md = Math.round((diffSum / 9.9) * (m * 0.1) * 1000);
+        body += `<td class="lg-md">${md}</td>`;
+      }
+      body += "</tr>";
+    }
+  }
+  $("lgTable").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+}
+
+function updateLogCalc(){
+  const mode = $("lgMode").value;
+  const raw = $("lgCalc").value.trim();
+  $("lgTable").querySelectorAll(".lg-hi").forEach(el => el.classList.remove("lg-hi"));
+  if (!raw) {
+    $("lgAns").textContent = "අගයක් type කරලා log₁₀ හෝ Antilog බලන්න, නැත්නම් පහළ වගුවෙන් කෙලින්ම බලන්න.";
+    return;
+  }
+  const num = Number(raw);
+  if (!isFinite(num)) return;
+  if (mode === "log") {
+    if (num <= 0) { $("lgAns").textContent = "Log ගන්න පුළුවන් ධන (positive) අගයන්ට විතරයි."; return; }
+    const res = Math.log10(num);
+    $("lgAns").innerHTML = `<b>log₁₀(${num}) = ${res.toFixed(6)}</b>`;
+    // Highlight row/col using scientific mantissa (1.00 - 9.99)
+    const mant = num / Math.pow(10, Math.floor(Math.log10(num)));
+    const r = Math.floor(mant * 10);
+    const c = Math.floor(mant * 100) % 10;
+    const cell = $("lgTable").querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+    if (cell) { cell.classList.add("lg-hi"); cell.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+  } else {
+    const res = Math.pow(10, num);
+    $("lgAns").innerHTML = `<b>Antilog(${num}) = 10^(${num}) = ${res.toPrecision(6)}</b>`;
+    const frac = num - Math.floor(num);
+    const r = Math.floor(frac * 100);
+    const c = Math.floor(frac * 1000) % 10;
+    const cell = $("lgTable").querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+    if (cell) { cell.classList.add("lg-hi"); cell.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+  }
+}
+
+$("lgMode").onchange = () => { buildLogTable(); updateLogCalc(); };
+$("lgCalc").oninput = updateLogCalc;
+buildLogTable();
   
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 </script>
