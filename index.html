@@ -915,7 +915,7 @@ function showDashboard(photo){
   $("ttImg").src = photo;
   $("dashView").classList.remove("hidden");
   $("camMsg").textContent = "";
-  startCamera();
+  //startCamera();
   loadModels().catch(() => {});    // preload; Start Session retries and reports any failure
 }
 $("ttCaptureBtn").onclick = () => {
