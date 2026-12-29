@@ -488,10 +488,10 @@ const firebaseConfig = {
 
 /* ============================================================ */
 
-// STUN works on most home networks. For strict school/mobile networks, add a TURN server here.
-// STUN and reliable TURN servers to bypass strict firewalls & mobile networks
+// Multi-account STUN and TURN servers for direct P2P and strict firewall/mobile fallback
 const RTC_CONFIG = {
   iceServers: [
+    // 1. Free STUN (Direct P2P — MB limit නෑ)
     {
       urls: [
         "stun:stun.l.google.com:19302",
@@ -500,6 +500,7 @@ const RTC_CONFIG = {
         "stun:stun.relay.metered.ca:80"
       ]
     },
+    // 2. Metered Account #1 (අලුත් එක)
     {
       urls: "turn:global.relay.metered.ca:80",
       username: "6d33e00c39f50e087a52e963",
@@ -520,13 +521,25 @@ const RTC_CONFIG = {
       username: "6d33e00c39f50e087a52e963",
       credential: "wfSxHDsh+lnTk+Ba",
     },
+    // 3. Metered Account #2 (පරණ එක - Backup)
     {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject"
+      urls: "turn:global.relay.metered.ca:80",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
     },
     {
-      urls: "turn:openrelay.metered.ca:443",
+      urls: "turn:global.relay.metered.ca:443",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "c29d2ba0e81d2f5ff5388557",
+      credential: "OVrpJmdTt5THiabB",
+    },
+    // 4. Open Relay (Public Backup)
+    {
+      urls: "turn:openrelay.metered.ca:80",
       username: "openrelayproject",
       credential: "openrelayproject"
     },
@@ -834,7 +847,15 @@ async function openCamera(){
   const mine = camToken;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
-    const s = await navigator.mediaDevices.getUserMedia({ video:{ width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:15}, facingMode:"user" }, audio:false });
+    const s = await navigator.mediaDevices.getUserMedia({
+      video: {
+        width: { ideal: 320, max: 480 },
+        height: { ideal: 240, max: 360 },
+        frameRate: { ideal: 8, max: 10 },
+        facingMode: "user"
+      },
+      audio: false
+    });
     if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
     stream = s; video.srcObject = s; await video.play();
     if (mine !== camToken) return false;
@@ -1123,7 +1144,20 @@ async function connectViewer(viewerId){
   const pc = new RTCPeerConnection(RTC_CONFIG), path = `signals/${uid}/${viewerId}`;
   const peer = { pc, unsubs: [] }, queued = [];
   peers.set(viewerId, peer);
-  stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  for (const t of stream.getTracks()) {
+    const sender = pc.addTrack(t, stream);
+    if (t.kind === "video") {
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+        params.encodings[0].maxBitrate = 120000; // 120 kbps (~50MB per hour)
+        params.encodings[0].maxFramerate = 10;
+        await sender.setParameters(params);
+      } catch (e) {
+        console.warn("Bitrate limit not supported:", e);
+      }
+    }
+  }
   pc.onicecandidate = e => { if (e.candidate && peers.get(viewerId) === peer) push(ref(db, `${path}/studentIce`), e.candidate.toJSON()); };
   peer.unsubs.push(onValue(ref(db, `${path}/answer`), async s => {
     if (!s.val() || pc.signalingState !== "have-local-offer") return;
