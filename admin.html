@@ -192,7 +192,7 @@ if (localStorage.getItem("admin_soundAlert") === "false") $("soundAlertToggle").
 $("autoRecToggle").onchange = e => {
   localStorage.setItem("admin_autoRec", e.target.checked);
   for (const t of tiles.values()) {
-    if (e.target.checked) startRec(t);
+    if (e.target.checked && !t.videoOff) startRec(t);
     else stopRec(t, false);
   }
 };
@@ -262,14 +262,16 @@ onAuthStateChanged(auth, user => {
   timer = setInterval(renderLive, 5000);   // drops stale students and retries failed video
 });
 
-/* ---------- recording helpers ---------- */
-function saveBlob(chunks, name) {
+/* ---------- recording helpers (MP4 first, WebM fallback) ---------- */
+function saveBlob(chunks, name, mimeType) {
   if (!chunks || !chunks.length) return;
-  const blob = new Blob(chunks, { type: "video/webm" });
+  const isMp4 = (mimeType || "").includes("mp4");
+  const ext = isMp4 ? "mp4" : "webm";
+  const blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" });
   const a = document.createElement("a");
   const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
   a.href = URL.createObjectURL(blob);
-  a.download = `${(name || "student").replace(/[^a-z0-9_-]/gi, "_")}_${stamp}.webm`;
+  a.download = `${(name || "student").replace(/[^a-z0-9_-]/gi, "_")}_${stamp}.${ext}`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -284,20 +286,27 @@ function stopRec(t, restart = false) {
   if (!t.rec || t.rec.state === "inactive") return;
   const r = t.rec;
   const savedChunks = t.chunks;
+  const savedMime = t.recMime;
   t.rec = null;
   t.chunks = [];
   r.onstop = () => {
-    saveBlob(savedChunks, t.name);
-    if (restart && $("autoRecToggle").checked && t.video.srcObject) startRec(t);
+    saveBlob(savedChunks, t.name, savedMime);
+    if (restart && !t.videoOff && $("autoRecToggle").checked && t.video.srcObject) startRec(t);
   };
   r.stop();
 }
 
 function startRec(t) {
-  if (!$("autoRecToggle").checked || !t.video.srcObject || t.rec) return;
-  let mime = "";
-  if (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")) mime = "video/webm;codecs=vp9";
-  else if (MediaRecorder.isTypeSupported("video/webm")) mime = "video/webm";
+  if (t.videoOff || !$("autoRecToggle").checked || !t.video.srcObject || t.rec) return;
+  const candidates = [
+    "video/mp4;codecs=avc1,mp4a.40.2",
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9",
+    "video/webm"
+  ];
+  const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
+  t.recMime = mime;
   t.chunks = [];
   const r = t.rec = mime ? new MediaRecorder(t.video.srcObject, { mimeType: mime }) : new MediaRecorder(t.video.srcObject);
   r.ondataavailable = e => { if (e.data && e.data.size > 0) t.chunks.push(e.data); };
@@ -324,15 +333,36 @@ function renderLive(){
         <div class="row" style="margin-top:8px">
           <button class="ghost saveBtn" style="padding:6px 10px;font-size:13px">Save Clip</button>
           <button class="ghost pauseBtn" style="padding:6px 10px;font-size:13px">Pause Rec</button>
+          <button class="ghost vidBtn" style="padding:6px 10px;font-size:13px">Disconnect Video</button>
         </div>
       `;
       $("liveGrid").appendChild(el);
-      t = { el, video: el.querySelector("video"), name: v.name || users[id]?.name || "Student", pc: null, unsubs: [], chunks: [], rec: null };
+      t = {
+        el,
+        video: el.querySelector("video"),
+        name: v.name || users[id]?.name || "Student",
+        pc: null,
+        unsubs: [],
+        chunks: [],
+        rec: null,
+        videoOff: false
+      };
       el.querySelector(".saveBtn").onclick = () => stopRec(t, true);
       el.querySelector(".pauseBtn").onclick = e => {
         if (!t.rec) return;
         if (t.rec.state === "recording") { t.rec.pause(); e.target.textContent = "Resume Rec"; }
         else if (t.rec.state === "paused") { t.rec.resume(); e.target.textContent = "Pause Rec"; }
+      };
+      el.querySelector(".vidBtn").onclick = e => {
+        t.videoOff = !t.videoOff;
+        if (t.videoOff) {
+          disconnect(t);
+          e.target.textContent = "Connect Video";
+          t.el.querySelector(".statusTxt").textContent = "Video disconnected (status is still live)";
+        } else {
+          e.target.textContent = "Disconnect Video";
+          connect(id, t, t.sessionId || v.sessionId);
+        }
       };
       tiles.set(id, t);
     }
@@ -345,10 +375,16 @@ function renderLive(){
     badge.className = "badge statusBadge " + (red ? "red" : v.state === "focused" ? "green" : "");
     const state = t.pc?.connectionState;
     const stuck = t.pc && state !== "connected" && Date.now() - t.started > 15000;
-    if (t.sessionId !== v.sessionId || state === "failed" || stuck) connect(id, t, v.sessionId);
-    t.el.querySelector(".statusTxt").textContent = state === "connected"
-      ? ($("autoRecToggle").checked ? "Live video (recording)" : "Live video (auto-record off)")
-      : t.attempts > 1 ? "Video not connecting. Status is still live." : "Connecting video…";
+    if (!t.videoOff && (t.sessionId !== v.sessionId || state === "failed" || stuck)) {
+      connect(id, t, v.sessionId);
+    }
+    t.el.querySelector(".statusTxt").textContent = t.videoOff
+      ? "Video disconnected (status is still live)"
+      : state === "connected"
+        ? ($("autoRecToggle").checked ? "Live video (recording)" : "Live video (auto-record off)")
+        : t.attempts > 1
+          ? "Video not connecting. Status is still live."
+          : "Connecting video…";
   }
   $("noLive").classList.toggle("hidden", active.length > 0);
   $("liveCount").textContent = active.length ? `(${active.length} active)` : "";
