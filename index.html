@@ -1086,21 +1086,7 @@ async function openCamera(){
   }
 }
     
-    if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
-    stream = s; video.srcObject = s; await video.play();
-    if (mine !== camToken) return false;
-    s.getVideoTracks()[0].onended = () => { stopCamera(); $("camMsg").textContent = "The camera was disconnected."; };
-    if (!starting) $("detail").textContent = READY_TEXT;
-    goLive();
-    return true;
-  } catch (err) {
-    if (mine !== camToken) return false;
-    stopCamera();
-    $("camMsg").textContent = err.name === "NotAllowedError" ? "Camera permission was denied. Allow it, then click Start Session."
-      : err.name === "NotFoundError" ? "No camera was found." : "Could not start the camera: " + err.message;
-    return false;
-  }
-}
+
 // sessionId now lasts as long as the camera, so viewers stay connected across Start/Stop.
 function goLive(){
   sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2,8);
