@@ -263,15 +263,14 @@ onAuthStateChanged(auth, user => {
 });
 
 /* ---------- recording helpers (MP4 first, WebM fallback) ---------- */
-function saveBlob(chunks, name, mimeType) {
+/* ---------- recording helpers (Reliable WebM) ---------- */
+function saveBlob(chunks, name) {
   if (!chunks || !chunks.length) return;
-  const isMp4 = (mimeType || "").includes("mp4");
-  const ext = isMp4 ? "mp4" : "webm";
-  const blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" });
+  const blob = new Blob(chunks, { type: "video/webm" });
   const a = document.createElement("a");
   const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
   a.href = URL.createObjectURL(blob);
-  a.download = `${(name || "student").replace(/[^a-z0-9_-]/gi, "_")}_${stamp}.${ext}`;
+  a.download = `${(name || "student").replace(/[^a-z0-9_-]/gi, "_")}_${stamp}.webm`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -286,11 +285,10 @@ function stopRec(t, restart = false) {
   if (!t.rec || t.rec.state === "inactive") return;
   const r = t.rec;
   const savedChunks = t.chunks;
-  const savedMime = t.recMime;
   t.rec = null;
   t.chunks = [];
   r.onstop = () => {
-    saveBlob(savedChunks, t.name, savedMime);
+    saveBlob(savedChunks, t.name);
     if (restart && !t.videoOff && $("autoRecToggle").checked && t.video.srcObject) startRec(t);
   };
   r.stop();
@@ -299,12 +297,19 @@ function stopRec(t, restart = false) {
 function startRec(t) {
   if (t.videoOff || !$("autoRecToggle").checked || !t.video.srcObject || t.rec) return;
   const candidates = [
-    "video/mp4;codecs=avc1,mp4a.40.2",
-    "video/mp4;codecs=avc1",
-    "video/mp4",
     "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
     "video/webm"
   ];
+  const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
+  t.chunks = [];
+  const r = t.rec = mime ? new MediaRecorder(t.video.srcObject, { mimeType: mime }) : new MediaRecorder(t.video.srcObject);
+  r.ondataavailable = e => { if (e.data && e.data.size > 0) t.chunks.push(e.data); };
+  r.start(1000);
+  t.el.querySelector(".recBadge")?.classList.remove("hidden");
+  const ms = Number($("recMins").value || 10) * 60 * 1000;
+  t.recTimer = setTimeout(() => stopRec(t, true), ms);
+}
   const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
   t.recMime = mime;
   t.chunks = [];
