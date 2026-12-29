@@ -1024,7 +1024,7 @@ const video = $("video"), canvas = $("overlayCanvas");
 let stream = null, ticker = null, starting = false, token = 0, sessionId = null, sessionStart = 0, wakeLock = null;
 let sessionActive = false;                 // tracking, warnings and alarms run only while this is true
 let cameraPromise = null, camToken = 0;    // the camera can be on without a session
-const READY_TEXT = "Your camera is on and your admin can see it live. Tracking and alerts start when you click Start Session.";
+const READY_TEXT = ".";
 let heartbeat = null;                      // keeps live/{uid} fresh while the camera is on
 async function requestWakeLock(){
   try { wakeLock = await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => wakeLock = null); }
