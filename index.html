@@ -1051,20 +1051,40 @@ function startCamera(){
 }
 async function openCamera(){
   const mine = camToken;
+  const videoCfg = {
+    width: { ideal: 320, max: 480 },
+    height: { ideal: 240, max: 360 },
+    frameRate: { ideal: 8, max: 10 },
+    facingMode: "user"
+  };
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs https:// or localhost.");
-    const s = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 320, max: 480 },
-        height: { ideal: 240, max: 360 },
-        frameRate: { ideal: 8, max: 10 },
-        facingMode: "user"
-      },
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
-      }
+    let s;
+    try {
+      // 1. ඉස්සෙල්ලාම Video + Audio දෙකම ඉල්ලනවා
+      s = await navigator.mediaDevices.getUserMedia({
+        video: videoCfg,
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+    } catch {
+      // 2. Mic එක deny කළොත් හෝ නැත්නම් Video විතරක් ගන්නවා
+      s = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: false });
+    }
+    if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
+    stream = s; video.srcObject = s; await video.play();
+    if (mine !== camToken) return false;
+    s.getVideoTracks()[0].onended = () => { stopCamera(); $("camMsg").textContent = "The camera was disconnected."; };
+    if (!starting) $("detail").textContent = READY_TEXT;
+    goLive();
+    return true;
+  } catch (err) {
+    if (mine !== camToken) return false;
+    stopCamera();
+    $("camMsg").textContent = err.name === "NotAllowedError" ? "Camera permission was denied. Allow it, then click Start Session."
+      : err.name === "NotFoundError" ? "No camera was found." : "Could not start the camera: " + err.message;
+    return false;
+  }
+}
     });
     if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
     stream = s; video.srcObject = s; await video.play();
