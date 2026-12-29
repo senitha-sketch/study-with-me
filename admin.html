@@ -43,7 +43,20 @@
 <body>
 <header>
   <h1>🛡️ Admin Portal</h1>
-  <button class="ghost hidden" id="logoutBtn">Lock portal</button>
+  <div class="row hidden" id="recControls">
+    <label class="mute" style="cursor:pointer;display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="autoRecToggle" checked> Auto-Record
+    </label>
+    <select id="recMins" aria-label="Recording clip length" style="padding:6px 8px">
+      <option value="5">5 min clips</option>
+      <option value="10" selected>10 min clips</option>
+      <option value="15">15 min clips</option>
+    </select>
+    <label class="mute" style="cursor:pointer;display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="soundAlertToggle" checked> Join Sound
+    </label>
+    <button class="ghost hidden" id="logoutBtn">Lock portal</button>
+  </div>
 </header>
 <main>
   <section class="card auth" id="loginView">
@@ -157,8 +170,8 @@ const RTC_CONFIG = {
   ],
   iceCandidatePoolSize: 10
 };
-  
-  const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
+
+const LABEL = { focused:"Studying", sleeping:"Sleeping / Drowsy", phone:"Using a Phone", distracted:"Distracted / Away", idle:"Not detected" };
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -171,18 +184,60 @@ if (firebaseConfig.apiKey.startsWith("PASTE")) {
   $("unlockBtn").disabled = true;
   throw new Error("Firebase is not configured");
 }
+
+// Restore saved toggles
+if (localStorage.getItem("admin_autoRec") === "false") $("autoRecToggle").checked = false;
+if (localStorage.getItem("admin_recMins")) $("recMins").value = localStorage.getItem("admin_recMins");
+if (localStorage.getItem("admin_soundAlert") === "false") $("soundAlertToggle").checked = false;
+
+$("autoRecToggle").onchange = e => {
+  localStorage.setItem("admin_autoRec", e.target.checked);
+  for (const [id, t] of tiles.entries()) {
+    if (e.target.checked && liveData[id]?.recordingNotice) startRec(t);
+    else stopRec(t, false);
+  }
+};
+$("recMins").onchange = e => localStorage.setItem("admin_recMins", e.target.value);
+$("soundAlertToggle").onchange = e => localStorage.setItem("admin_soundAlert", e.target.checked);
+
 // A separate app name keeps the admin login apart from a student login in the same browser.
 const app = initializeApp(firebaseConfig, "admin");
 const auth = getAuth(app), db = getDatabase(app);
 await setPersistence(auth, browserSessionPersistence);
 
-let users = {}, stats = {}, liveData = {}, unsubs = [], clockOffset = 0, timer = null;
+let users = {}, stats = {}, liveData = {}, unsubs = [], clockOffset = 0, timer = null, firstLiveLoad = true;
 const tiles = new Map();
+
+/* ---------- join sound ---------- */
+let audioCtx = null;
+function playJoinSound() {
+  if (!$("soundAlertToggle")?.checked) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    [523.25, 659.25].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.001, now + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.25, now + i * 0.14 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 0.36);
+    });
+  } catch (e) {}
+}
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("loginMsg").textContent = "";
-  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); $("loginForm").reset(); }
-  catch (err) {
+  try {
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value);
+    $("loginForm").reset();
+  } catch (err) {
     $("loginMsg").textContent = err.code === "auth/invalid-credential" ? "Wrong email or password."
       : err.code === "auth/too-many-requests" ? "Too many attempts. Wait a few minutes." : err.message;
   }
@@ -191,10 +246,11 @@ $("logoutBtn").onclick = () => { closeAll(); signOut(auth); };
 
 onAuthStateChanged(auth, user => {
   unsubs.forEach(u => u()); unsubs = []; clearInterval(timer); closeAll();
-  users = {}; stats = {}; liveData = {};
+  users = {}; stats = {}; liveData = {}; firstLiveLoad = true;
   $("loginView").classList.toggle("hidden", !!user);
   $("panel").classList.toggle("hidden", !user);
   $("logoutBtn").classList.toggle("hidden", !user);
+  $("recControls").classList.toggle("hidden", !user);
   if (!user) return;
   const fail = () => {
     $("loginMsg").textContent = `Access denied by the database rules. Put this UID in place of ADMIN_UID: ${user.uid}`;
@@ -203,9 +259,54 @@ onAuthStateChanged(auth, user => {
   unsubs.push(onValue(ref(db, ".info/serverTimeOffset"), s => clockOffset = s.val() || 0));
   unsubs.push(onValue(ref(db, "users"), s => { users = s.val() || {}; renderStudents(); renderSummary(); renderAnalytics(); }, fail));
   unsubs.push(onValue(ref(db, "stats"), s => { stats = s.val() || {}; renderSummary(); renderAnalytics(); }, fail));
-  unsubs.push(onValue(ref(db, "live"), s => { liveData = s.val() || {}; renderLive(); }, fail));
+  unsubs.push(onValue(ref(db, "live"), s => { liveData = s.val() || {}; renderLive(); firstLiveLoad = false; }, fail));
   timer = setInterval(renderLive, 5000);   // drops stale students and retries failed video
 });
+
+/* ---------- recording helpers ---------- */
+function saveBlob(chunks, name) {
+  if (!chunks || !chunks.length) return;
+  const blob = new Blob(chunks, { type: "video/webm" });
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(name || "student").replace(/[^a-z0-9_-]/gi, "_")}_${stamp}.webm`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function stopRec(t, restart = false) {
+  clearTimeout(t.recTimer);
+  t.el.querySelector(".recBadge")?.classList.add("hidden");
+  const pBtn = t.el.querySelector(".pauseBtn");
+  if (pBtn) pBtn.textContent = "Pause Rec";
+  if (!t.rec || t.rec.state === "inactive") return;
+  const r = t.rec;
+  const savedChunks = t.chunks;
+  t.rec = null;
+  t.chunks = [];
+  r.onstop = () => {
+    saveBlob(savedChunks, t.name);
+    if (restart && $("autoRecToggle").checked && t.video.srcObject) startRec(t);
+  };
+  r.stop();
+}
+
+function startRec(t) {
+  if (!$("autoRecToggle").checked || !t.video.srcObject || t.rec) return;
+  let mime = "";
+  if (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")) mime = "video/webm;codecs=vp9";
+  else if (MediaRecorder.isTypeSupported("video/webm")) mime = "video/webm";
+  t.chunks = [];
+  const r = t.rec = mime ? new MediaRecorder(t.video.srcObject, { mimeType: mime }) : new MediaRecorder(t.video.srcObject);
+  r.ondataavailable = e => { if (e.data && e.data.size > 0) t.chunks.push(e.data); };
+  r.start(1000);
+  t.el.querySelector(".recBadge")?.classList.remove("hidden");
+  const ms = Number($("recMins").value || 10) * 60 * 1000;
+  t.recTimer = setTimeout(() => stopRec(t, true), ms);
+}
 
 /* ---------- live grid ---------- */
 function renderLive(){
@@ -215,28 +316,45 @@ function renderLive(){
   for (const [id, v] of active) {
     let t = tiles.get(id);
     if (!t) {
+      if (!firstLiveLoad) playJoinSound();
       const el = document.createElement("div");
-      el.innerHTML = '<video autoplay muted playsinline controls></video><b></b> <span class="badge"></span><div class="mute"></div>';
+      el.innerHTML = `
+        <video autoplay muted playsinline controls></video>
+        <b></b> <span class="badge statusBadge"></span> <span class="badge red hidden recBadge">● REC</span>
+        <div class="mute statusTxt"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="ghost saveBtn" style="padding:6px 10px;font-size:13px">Save Clip</button>
+          <button class="ghost pauseBtn" style="padding:6px 10px;font-size:13px">Pause Rec</button>
+        </div>
+      `;
       $("liveGrid").appendChild(el);
-      t = { el, video: el.querySelector("video"), pc: null, unsubs: [] };
+      t = { el, video: el.querySelector("video"), name: v.name || users[id]?.name || "Student", pc: null, unsubs: [], chunks: [], rec: null };
+      el.querySelector(".saveBtn").onclick = () => stopRec(t, true);
+      el.querySelector(".pauseBtn").onclick = e => {
+        if (!t.rec) return;
+        if (t.rec.state === "recording") { t.rec.pause(); e.target.textContent = "Resume Rec"; }
+        else if (t.rec.state === "paused") { t.rec.resume(); e.target.textContent = "Pause Rec"; }
+      };
       tiles.set(id, t);
     }
     const red = v.alarm || v.state === "sleeping" || v.state === "phone" || v.state === "distracted";
+    t.name = v.name || users[id]?.name || "Student";
     t.el.className = "tile" + (red ? " red" : "");
-    t.el.querySelector("b").textContent = v.name || users[id]?.name || "Student";
-    const badge = t.el.querySelector(".badge");
+    t.el.querySelector("b").textContent = t.name;
+    const badge = t.el.querySelector(".statusBadge");
     badge.textContent = (v.alarm ? "Alarm: " : "") + (LABEL[v.state] || v.state);
-    badge.className = "badge " + (red ? "red" : v.state === "focused" ? "green" : "");
+    badge.className = "badge statusBadge " + (red ? "red" : v.state === "focused" ? "green" : "");
     const state = t.pc?.connectionState;
     const stuck = t.pc && state !== "connected" && Date.now() - t.started > 15000;
     if (t.sessionId !== v.sessionId || state === "failed" || stuck) connect(id, t, v.sessionId);
-    t.el.querySelector(".mute").textContent = state === "connected" ? "Live video"
-      : t.attempts > 1 ? "Video not connecting (this network may need a TURN server). Status is still live." : "Connecting video…";
+    t.el.querySelector(".statusTxt").textContent = state === "connected" ? (v.recordingNotice ? "Live video (consent given)" : "Live video (no record consent)")
+      : t.attempts > 1 ? "Video not connecting. Status is still live." : "Connecting video…";
   }
   $("noLive").classList.toggle("hidden", active.length > 0);
   $("liveCount").textContent = active.length ? `(${active.length} active)` : "";
 }
 function disconnect(t){
+  stopRec(t, false);
   t.unsubs.forEach(u => u()); t.unsubs = [];
   t.pc?.close(); t.pc = null; t.video.srcObject = null;
   if (t.path) remove(ref(db, t.path)).catch(() => {});
@@ -249,7 +367,11 @@ function connect(uid, t, sessionId){
   const viewerId = push(ref(db, `signals/${uid}`)).key;
   const path = t.path = `signals/${uid}/${viewerId}`;
   const pc = t.pc = new RTCPeerConnection(RTC_CONFIG), queued = [];
-  pc.ontrack = e => { t.video.srcObject = e.streams[0]; t.video.play().catch(() => {}); };
+  pc.ontrack = e => {
+    t.video.srcObject = e.streams[0];
+    t.video.play().catch(() => {});
+    if (liveData[uid]?.recordingNotice) startRec(t);
+  };
   pc.onicecandidate = e => { if (e.candidate && t.pc === pc) push(ref(db, `${path}/adminIce`), e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => { if (t.pc === pc && pc.connectionState === "connected") renderLive(); };
   t.unsubs.push(onValue(ref(db, `${path}/offer`), async s => {
