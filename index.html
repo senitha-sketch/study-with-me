@@ -228,7 +228,7 @@
 
   /* camera: invisible but still rendering, so AI and streaming keep running */
   .camwrap{position:absolute;left:14px;bottom:14px;width:320px;max-width:80%;opacity:0;pointer-events:none;z-index:0}
-  .camwrap.show{position:static;width:100%;max-width:420px;margin:12px auto 0;opacity:1}
+  .camwrap.{position:static;width:100%;max-width:420px;margin:12px auto 0;opacity:1}
   .stage:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#05070d;padding:4vh 4vw}
   .stage:fullscreen .clock{max-width:min(900px,90vw);margin:0 auto;width:100%}
   .stage:fullscreen .camwrap{display:none}
@@ -915,7 +915,7 @@ function showDashboard(photo){
   $("ttImg").src = photo;
   $("dashView").classList.remove("hidden");
   $("camMsg").textContent = "";
-  //startCamera();
+  startCamera();
   loadModels().catch(() => {});    // preload; Start Session retries and reports any failure
 }
 $("ttCaptureBtn").onclick = () => {
@@ -1629,7 +1629,7 @@ function renderTasks(){
   const groups = {};
   for (const [id, t] of entries) { const g = groupFor(t); if (order.includes(g)) (groups[g] ||= []).push([id, t]); }
   for (const g in groups) groups[g].sort((a, b) => (a[1].date + (a[1].time || "23:59")).localeCompare(b[1].date + (b[1].time || "23:59")));
-  const showTime = g => g === "today" || g === "tomorrow";
+  const Time = g => g === "today" || g === "tomorrow";
   $("taskGroups").innerHTML = order.filter(g => groups[g]?.length).map(g => `
     <details class="task-group" open>
       <summary>${GROUP_LABEL[g]} <span class="mute">· ${groups[g].length}</span></summary>
@@ -1645,7 +1645,7 @@ function renderTasks(){
             <div class="task-progress-row"><div class="task-progress-track"><div class="task-progress-bar" style="width:${t.progress || 0}%"></div></div><span class="task-pct">${t.progress || 0}%</span></div>
           </div>
           <div class="task-side">
-            <span class="mute">${showTime(g) ? fmtTime(t.time) : fmtDate(t.date)}</span>
+            <span class="mute">${Time(g) ? fmtTime(t.time) : fmtDate(t.date)}</span>
             <div class="task-actions">
               <button type="button" class="task-edit" data-id="${escHtml(id)}" aria-label="Edit task">✎</button>
               <button type="button" class="task-del" data-id="${escHtml(id)}" aria-label="Delete task">✕</button>
@@ -1732,7 +1732,7 @@ const chime = () => { ensureAudio(); [659, 784, 1047].forEach((f, i) => tone(f, 
 addEventListener("pointerdown", ensureAudio, { once: true });   // browsers need one tap before sound can play
 
 function closeToast(key){ toasts.get(key)?.remove(); toasts.delete(key); ringing.delete(key); }
-function showToast(key, title, text, actions){
+function Toast(key, title, text, actions){
   closeToast(key);
   const box = document.createElement("div"); box.className = "tk-toast"; box.setAttribute("role", "alert");
   const head = document.createElement("b"), body = document.createElement("p"), row = document.createElement("div");
@@ -1757,7 +1757,7 @@ $("tkTabs").onclick = e => {
   applyClockTheme();
   $("stage").querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== mode));
   $("stage").querySelectorAll("[data-panel] .flip.go, [data-panel] .flip-d.go").forEach(c => c.classList.remove("go"));
-  tmRender(); swRender(); alShow();
+  tmRender(); swRender(); al();
 };
 
 /* flip cards: same builder and animation as the main clock */
@@ -1772,7 +1772,7 @@ function updateFlipCard(cardEl, newValue){
     cardEl.querySelectorAll(".half span,.flap span").forEach(el => el.textContent = newValue);
   }
 }
-function showHMS(prefix, sec){
+function HMS(prefix, sec){
   const [h, m, s] = hms(sec).split(":");
   updateFlipCard($(prefix + "CardH"), h); updateFlipCard($(prefix + "CardM"), m); updateFlipCard($(prefix + "CardS"), s);
 }
@@ -1783,7 +1783,7 @@ const tmSet = () => Math.min(359999, numIn("tmH", 99)*3600 + numIn("tmM", 5999)*
 function tmRender(){
   const left = tmEnd ? Math.max(0, tmEnd - Date.now()) : tmLeft;
   const sec = Math.ceil(left/1000);
-  showHMS("tm", sec); $("tmDisplay").setAttribute("aria-label", "Timer " + hms(sec));
+  HMS("tm", sec); $("tmDisplay").setAttribute("aria-label", "Timer " + hms(sec));
   $("tmStart").textContent = tmEnd ? "Pause" : (tmLeft > 0 && tmLeft < tmSet() ? "Resume" : "Start");
   for (const id of ["tmH","tmM","tmS"]) $(id).disabled = !!tmEnd;
 }
@@ -1807,7 +1807,7 @@ const swElapsed = () => swBase + (swTimer ? Date.now() - swFrom : 0);
 const swFormat = ms => `${hms(Math.floor(ms/1000))}.${String(Math.floor(ms % 1000)).padStart(3, "0")}`;
 function swRender(){
   const ms = swElapsed(), sec = Math.floor(ms/1000);
-  showHMS("sw", sec); $("swMs").textContent = "." + pad(Math.floor(ms % 1000 / 10));
+  HMS("sw", sec); $("swMs").textContent = "." + pad(Math.floor(ms % 1000 / 10));
   $("swDisplay").setAttribute("aria-label", "Stopwatch " + hms(sec));
 }
 function swPause(){
@@ -1835,7 +1835,7 @@ $("swReset").onclick = swReset;
 let alarms = [];
 const alKey = () => `clock_alarms_${tkUser}`;
 const nowHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-function alSave(){ if (tkUser) writeStore(alKey(), alarms); alShow(); }
+function alSave(){ if (tkUser) writeStore(alKey(), alarms); al(); }
 // The soonest enabled alarm, counting snoozes.
 function alUpcoming(){
   const now = new Date();
@@ -1851,7 +1851,7 @@ function alUpcoming(){
   }
   return best;
 }
-function alShow(){
+function al(){
   const next = alUpcoming(), w = next?.when;
   const hour = w ? pad(w.getHours() % 12 || 12) : "--", min = w ? pad(w.getMinutes()) : "--";
   const half = w ? (w.getHours() < 12 ? "AM" : "PM") : "";
@@ -1862,7 +1862,7 @@ function alShow(){
   $("alDisplay").setAttribute("aria-label", next ? `Next alarm ${hour}:${min} ${half}, ${day}` : "No active alarm");
 }
 function alRender(){
-  alShow();
+  al();
   const list = $("alList"); list.textContent = "";
   if (!alarms.length) { const li = document.createElement("li"); li.className = "mute"; li.textContent = "No alarms yet."; list.appendChild(li); return; }
   for (const a of [...alarms].sort((x, y) => x.time.localeCompare(y.time))) {
@@ -1897,7 +1897,7 @@ function alCheck(){
     a.snoozeAt = 0; if (onTime) a.fired = stamp; alSave();
     if (stale) continue;
     const key = "alarm-" + a.id;
-    showToast(key, "⏰ " + (a.label || "Alarm"), `It is ${nowHM(now)}.`, [
+    Toast(key, "⏰ " + (a.label || "Alarm"), `It is ${nowHM(now)}.`, [
       ["Stop Alarm"],
       ["Snooze (+5 min)", () => { a.snoozeAt = Date.now() + 300000; alSave(); }]
     ]);
@@ -1938,7 +1938,7 @@ $("wtAdd").onclick = wtDrink;
 function wtCheck(){
   if (water.on && Date.now() >= water.due) {
     wtRestart();
-    showToast("water", "💧 Time to drink water!", `Glasses today: ${water.count} / ${water.goal}`, [
+    Toast("water", "💧 Time to drink water!", `Glasses today: ${water.count} / ${water.goal}`, [
       ["Drank (+1)", wtDrink],
       ["Later (10m)", () => { water.due = Date.now() + 600000; wtSave(); wtRender(); }]
     ]);
@@ -1961,10 +1961,10 @@ function tkTick(){
   if (!tkUser) return;
   if (tmEnd && Date.now() >= tmEnd) {
     tmEnd = 0; tmLeft = 0;
-    showToast("timer", "⏱️ Time is up!", "Your timer has finished.", [["Dismiss"]]);
+    Toast("timer", "⏱️ Time is up!", "Your timer has finished.", [["Dismiss"]]);
     ring("timer");
   }
-  tmRender(); alCheck(); alShow(); wtCheck();
+  tmRender(); alCheck(); al(); wtCheck();
   for (const [key, until] of ringing) if (Date.now() > until) ringing.delete(key);
   if (ringing.size && Date.now() >= nextBeep) { nextBeep = Date.now() + 1200; beeps(); }
 }
