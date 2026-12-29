@@ -151,7 +151,6 @@ const RTC_CONFIG = {
       username: "c29d2ba0e81d2f5ff5388557",
       credential: "OVrpJmdTt5THiabB",
     },
-    // Backup free TURN server for fallback
     {
       urls: "turn:openrelay.metered.ca:80",
       username: "openrelayproject",
@@ -192,8 +191,8 @@ if (localStorage.getItem("admin_soundAlert") === "false") $("soundAlertToggle").
 
 $("autoRecToggle").onchange = e => {
   localStorage.setItem("admin_autoRec", e.target.checked);
-  for (const [id, t] of tiles.entries()) {
-    if (e.target.checked && liveData[id]?.recordingNotice) startRec(t);
+  for (const t of tiles.values()) {
+    if (e.target.checked) startRec(t);
     else stopRec(t, false);
   }
 };
@@ -347,7 +346,8 @@ function renderLive(){
     const state = t.pc?.connectionState;
     const stuck = t.pc && state !== "connected" && Date.now() - t.started > 15000;
     if (t.sessionId !== v.sessionId || state === "failed" || stuck) connect(id, t, v.sessionId);
-    t.el.querySelector(".statusTxt").textContent = state === "connected" ? (v.recordingNotice ? "Live video (consent given)" : "Live video (no record consent)")
+    t.el.querySelector(".statusTxt").textContent = state === "connected"
+      ? ($("autoRecToggle").checked ? "Live video (recording)" : "Live video (auto-record off)")
       : t.attempts > 1 ? "Video not connecting. Status is still live." : "Connecting video…";
   }
   $("noLive").classList.toggle("hidden", active.length > 0);
@@ -370,7 +370,7 @@ function connect(uid, t, sessionId){
   pc.ontrack = e => {
     t.video.srcObject = e.streams[0];
     t.video.play().catch(() => {});
-    if (liveData[uid]?.recordingNotice) startRec(t);
+    startRec(t);
   };
   pc.onicecandidate = e => { if (e.candidate && t.pc === pc) push(ref(db, `${path}/adminIce`), e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => { if (t.pc === pc && pc.connectionState === "connected") renderLive(); };
