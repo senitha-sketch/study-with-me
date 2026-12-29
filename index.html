@@ -1085,7 +1085,7 @@ async function openCamera(){
     return false;
   }
 }
-    });
+    
     if (mine !== camToken) { s.getTracks().forEach(t => t.stop()); return false; }
     stream = s; video.srcObject = s; await video.play();
     if (mine !== camToken) return false;
