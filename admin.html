@@ -262,7 +262,6 @@ onAuthStateChanged(auth, user => {
   timer = setInterval(renderLive, 5000);   // drops stale students and retries failed video
 });
 
-/* ---------- recording helpers (MP4 first, WebM fallback) ---------- */
 /* ---------- recording helpers (Reliable WebM) ---------- */
 function saveBlob(chunks, name) {
   if (!chunks || !chunks.length) return;
@@ -302,16 +301,6 @@ function startRec(t) {
     "video/webm"
   ];
   const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
-  t.chunks = [];
-  const r = t.rec = mime ? new MediaRecorder(t.video.srcObject, { mimeType: mime }) : new MediaRecorder(t.video.srcObject);
-  r.ondataavailable = e => { if (e.data && e.data.size > 0) t.chunks.push(e.data); };
-  r.start(1000);
-  t.el.querySelector(".recBadge")?.classList.remove("hidden");
-  const ms = Number($("recMins").value || 10) * 60 * 1000;
-  t.recTimer = setTimeout(() => stopRec(t, true), ms);
-}
-  const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
-  t.recMime = mime;
   t.chunks = [];
   const r = t.rec = mime ? new MediaRecorder(t.video.srcObject, { mimeType: mime }) : new MediaRecorder(t.video.srcObject);
   r.ondataavailable = e => { if (e.data && e.data.size > 0) t.chunks.push(e.data); };
